@@ -60,6 +60,46 @@ function mapSbUser(user: {
   };
 }
 
+function translateAuthError(raw: string): string {
+  const msg = String(raw || '').trim();
+  if (/invalid login credentials/i.test(msg)) {
+    return 'Email atau kata sandi salah.';
+  }
+  if (/already been registered|already registered|already exists/i.test(msg)) {
+    return 'Email sudah terdaftar. Silakan masuk lewat tab Masuk.';
+  }
+  if (/email not confirmed/i.test(msg)) {
+    return 'Email belum dikonfirmasi. Daftar ulang lewat tab Daftar atau hubungi admin.';
+  }
+  if (/unsupported provider|provider is not enabled/i.test(msg)) {
+    return 'Login Google belum diaktifkan di proyek Supabase. Gunakan Daftar atau Masuk lewat Email.';
+  }
+  if (/password should be at least|at least 6 characters/i.test(msg)) {
+    return 'Kata sandi minimal 6 karakter.';
+  }
+  if (/unable to validate email|invalid email/i.test(msg)) {
+    return 'Format alamat email tidak valid.';
+  }
+  return msg || 'Gagal memproses autentikasi akun.';
+}
+
+export async function sbFetchAuthProviders(): Promise<{ email: boolean; google: boolean }> {
+  if (!isSupabaseEnabled()) return { email: false, google: false };
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_KEY },
+    });
+    if (!res.ok) return { email: true, google: false };
+    const data = (await res.json()) as { external?: { email?: boolean; google?: boolean } };
+    return {
+      email: Boolean(data.external?.email ?? true),
+      google: Boolean(data.external?.google),
+    };
+  } catch {
+    return { email: true, google: false };
+  }
+}
+
 export async function sbGetSession(): Promise<AuthSession | null> {
   if (!isSupabaseEnabled()) return null;
   const sb = getSupabase();
@@ -76,21 +116,31 @@ export async function sbRegister(
   email: string,
   password: string
 ): Promise<{ session: AuthSession | null; needsEmailConfirm: boolean }> {
-  const sb = getSupabase();
-  const { data, error } = await sb.auth.signUp({
-    email: email.trim().toLowerCase(),
-    password,
-    options: {
-      data: { full_name: name.trim() },
-      emailRedirectTo: window.location.origin,
-    },
-  });
-  if (error) throw new Error(error.message);
-  if (!data.session || !data.user) {
-    return { session: null, needsEmailConfirm: true };
+  if (!isSupabaseEnabled()) {
+    throw new Error('Konfigurasi Supabase belum tersedia pada build ini.');
   }
+  const normalizedEmail = email.trim().toLowerCase();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/auth-register`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+    },
+    body: JSON.stringify({
+      name: name.trim(),
+      email: normalizedEmail,
+      password,
+    }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok || payload.ok === false) {
+    throw new Error(translateAuthError(payload.error || 'Gagal membuat akun baru.'));
+  }
+
+  const session = await sbLogin(normalizedEmail, password);
   return {
-    session: { token: data.session.access_token, user: mapSbUser(data.user) },
+    session,
     needsEmailConfirm: false,
   };
 }
@@ -102,12 +152,18 @@ export async function sbLogin(email: string, password: string): Promise<AuthSess
     password,
   });
   if (error || !data.session || !data.user) {
-    throw new Error(error?.message || 'Email atau kata sandi salah.');
+    throw new Error(translateAuthError(error?.message || 'Email atau kata sandi salah.'));
   }
   return { token: data.session.access_token, user: mapSbUser(data.user) };
 }
 
 export async function sbLoginGoogle(): Promise<void> {
+  const providers = await sbFetchAuthProviders();
+  if (!providers.google) {
+    throw new Error(
+      'Login Google belum diaktifkan di proyek Supabase (butuh Google Client ID & Secret). Gunakan Daftar atau Masuk dengan Email di atas, langsung aktif tanpa verifikasi email.'
+    );
+  }
   const sb = getSupabase();
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
@@ -115,7 +171,7 @@ export async function sbLoginGoogle(): Promise<void> {
       redirectTo: window.location.origin,
     },
   });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(translateAuthError(error.message));
 }
 
 export async function sbLogout(): Promise<void> {

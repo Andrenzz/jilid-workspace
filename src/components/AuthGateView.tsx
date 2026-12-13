@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { isSupabaseEnabled, sbLoginGoogle } from '../lib/supabaseClient';
+import React, { useEffect, useRef, useState } from 'react';
+import { isSupabaseEnabled, sbFetchAuthProviders, sbLoginGoogle } from '../lib/supabaseClient';
 import { fetchAuthConfig } from '../lib/syncClient';
 import { TEMPLATES } from '../lib/templates';
 import type { AuthConfigInfo, ThemeMode } from '../types/workspace';
@@ -28,15 +28,28 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authConfig, setAuthConfig] = useState<AuthConfigInfo | null>(null);
+  const [googleReady, setGoogleReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [okMsg, setOkMsg] = useState('');
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (cloudMode) return;
+    if (cloudMode) {
+      sbFetchAuthProviders()
+        .then((p) => setGoogleReady(p.google))
+        .catch(() => setGoogleReady(false));
+      return;
+    }
     fetchAuthConfig(serverUrl)
-      .then((cfg) => setAuthConfig(cfg))
-      .catch(() => setAuthConfig(null));
+      .then((cfg) => {
+        setAuthConfig(cfg);
+        setGoogleReady(Boolean(cfg.googleEnabled || cfg.googleRedirectEnabled));
+      })
+      .catch(() => {
+        setAuthConfig(null);
+        setGoogleReady(false);
+      });
   }, [cloudMode, serverUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -49,9 +62,6 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
         await onLogin(email.trim(), password);
       } else {
         await onRegister(name.trim() || 'Pengguna Jilid', email.trim(), password);
-        if (cloudMode) {
-          setOkMsg('Pendaftaran dikirim. Jika butuh konfirmasi email, cek kotak masuk Anda.');
-        }
       }
     } catch (err) {
       setErrorMsg(
@@ -72,6 +82,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
       } catch (err) {
         setBusy(false);
         setErrorMsg(err instanceof Error ? err.message : 'Gagal membuka login Google.');
+        emailInputRef.current?.focus();
       }
       return;
     }
@@ -83,8 +94,9 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
       return;
     }
     setErrorMsg(
-      'Login Google membutuhkan Google Client ID aktif di server atau Supabase. Anda bisa daftar cepat pakai email di atas.'
+      'Login Google belum diaktifkan di server. Silakan daftar atau masuk lewat Email di atas.'
     );
+    emailInputRef.current?.focus();
   };
 
   return (
@@ -144,20 +156,6 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            className="btn auth-google-btn"
-            disabled={busy}
-            onClick={handleGoogleClick}
-          >
-            <GoogleMark size={18} />
-            <span>{authTab === 'login' ? 'Masuk lewat Google' : 'Daftar lewat Google'}</span>
-          </button>
-
-          <div className="auth-divider">
-            <span>atau lanjut dengan email</span>
-          </div>
-
           <form className="modal-form" onSubmit={handleSubmit}>
             {authTab === 'register' && (
               <div className="field-group">
@@ -176,6 +174,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             <div className="field-group">
               <label htmlFor="gate-email">Alamat Email</label>
               <input
+                ref={emailInputRef}
                 id="gate-email"
                 type="email"
                 required
@@ -220,6 +219,30 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                 : 'Daftar Akun & Buka Beranda'}
             </button>
           </form>
+
+          <div className="auth-divider">
+            <span>atau</span>
+          </div>
+
+          <button
+            type="button"
+            className="btn auth-google-btn"
+            disabled={busy}
+            onClick={handleGoogleClick}
+          >
+            <GoogleMark size={18} />
+            <span>
+              {authTab === 'login' ? 'Masuk lewat Google' : 'Daftar lewat Google'}
+              {!googleReady ? ' (Butuh Aktifkan Provider)' : ''}
+            </span>
+          </button>
+
+          {!googleReady && (
+            <p className="account-sub" style={{ margin: 0, textAlign: 'center' }}>
+              Daftar atau masuk pakai Email di atas langsung aktif dalam 1 detik tanpa tunggu email
+              verifikasi.
+            </p>
+          )}
 
           <div className="auth-gate-footer">
             <button type="button" className="btn btn-ghost btn-sm" onClick={onContinueLocal}>

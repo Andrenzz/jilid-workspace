@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   isSupabaseEnabled,
   sbChangePassword,
+  sbFetchAuthProviders,
   sbLoginGoogle,
   sbUpdateProfile,
 } from '../lib/supabaseClient';
@@ -79,6 +80,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     msg: '',
   });
   const [authConfig, setAuthConfig] = useState<AuthConfigInfo | null>(null);
+  const [googleReady, setGoogleReady] = useState(false);
   const [googleNotice, setGoogleNotice] = useState('');
 
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
@@ -112,10 +114,20 @@ export const SyncModal: React.FC<SyncModalProps> = ({
     setHealthState({ type: 'idle', msg: '' });
     setProfileName(user?.name || '');
 
-    if (!cloudMode) {
+    if (cloudMode) {
+      sbFetchAuthProviders()
+        .then((p) => setGoogleReady(p.google))
+        .catch(() => setGoogleReady(false));
+    } else {
       fetchAuthConfig(serverUrl)
-        .then((cfg) => setAuthConfig(cfg))
-        .catch(() => setAuthConfig(null));
+        .then((cfg) => {
+          setAuthConfig(cfg);
+          setGoogleReady(Boolean(cfg.googleEnabled || cfg.googleRedirectEnabled));
+        })
+        .catch(() => {
+          setAuthConfig(null);
+          setGoogleReady(false);
+        });
     }
   }, [open, serverUrl, user?.name, cloudMode]);
 
@@ -222,8 +234,8 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       } catch (err) {
         setGoogleNotice(
           err instanceof Error
-            ? `${err.message} (Pastikan provider Google diaktifkan di Supabase Auth > Providers).`
-            : 'Gagal membuka login Google.'
+            ? err.message
+            : 'Login Google belum aktif di Supabase. Gunakan Daftar atau Masuk lewat Email di atas.'
         );
         setBusy(false);
       }
@@ -679,6 +691,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                   <GoogleMark size={18} />
                   <span>
                     {authTab === 'login' ? 'Masuk dengan Google' : 'Daftar dengan Google'}
+                    {!googleReady ? ' (Butuh Aktifkan Provider)' : ''}
                   </span>
                 </button>
               )}
