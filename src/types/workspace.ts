@@ -12,7 +12,27 @@ export type BlockType =
   | 'toggle'
   | 'divider'
   | 'image'
-  | 'table';
+  | 'table'
+  | 'gallery'
+  | 'widget';
+
+export interface GalleryCardItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  tag?: string;
+  icon?: string;
+  imageUrl?: string;
+}
+
+export type PageBackgroundId =
+  | 'default'
+  | 'clean'
+  | 'sage'
+  | 'sky'
+  | 'sand'
+  | 'rose'
+  | 'slate';
 
 export interface Block {
   id: string;
@@ -26,6 +46,8 @@ export interface Block {
   imageCaption?: string;
   tableHeaders?: string[];
   tableRows?: string[][];
+  galleryItems?: GalleryCardItem[];
+  widgetType?: 'clock' | 'pomodoro';
 }
 
 export type DbColumnType = 'text' | 'status' | 'priority' | 'date' | 'checkbox' | 'number';
@@ -79,6 +101,9 @@ export interface Sheet {
   locked?: boolean;
   encryptedBlob?: EncryptedSheetBlob | null;
   focusMinutes?: number;
+  icon?: string;
+  coverUrl?: string;
+  pageBg?: PageBackgroundId;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;

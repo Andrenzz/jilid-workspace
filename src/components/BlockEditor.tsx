@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { extractWikiLinks, makeId } from '../lib/markdown';
 import type { Block, BlockType, Sheet } from '../types/workspace';
+import { GalleryBlockView, InlinePomodoroWidget, LiveClockWidget } from './NotionWidgets';
 
 interface BlockEditorProps {
   blocks: Block[];
@@ -20,13 +21,29 @@ const BLOCK_OPTIONS: Array<{ type: BlockType; label: string; hint: string }> = [
   { type: 'todo', label: 'Daftar Tugas', hint: '[] ceklis' },
   { type: 'bullet', label: 'Daftar Poin', hint: '- butir' },
   { type: 'number', label: 'Daftar Bernomor', hint: '1. urut' },
+  { type: 'table', label: 'Tabel Langsung', hint: 'tabel data' },
+  { type: 'image', label: 'Gambar / Foto', hint: 'foto / url' },
+  { type: 'gallery', label: 'Galeri Kartu', hint: 'kartu visual' },
+  { type: 'widget', label: 'Widget Jam & Fokus', hint: 'jam / 25:00' },
   { type: 'callout', label: 'Kotak Sorotan', hint: 'catatan' },
   { type: 'quote', label: 'Kutipan', hint: '> kutip' },
   { type: 'code', label: 'Blok Kode', hint: '``` kode' },
   { type: 'toggle', label: 'Bagian Lipat', hint: 'toggle' },
-  { type: 'image', label: 'Gambar', hint: 'foto / url' },
-  { type: 'table', label: 'Tabel Ringkas', hint: 'tabel data' },
   { type: 'divider', label: 'Garis Pemisah', hint: '---' },
+];
+
+const QUICK_ADD_BUTTONS: Array<{ type: BlockType; icon: string; label: string }> = [
+  { type: 'paragraph', icon: '¶', label: 'Teks' },
+  { type: 'h2', icon: 'H', label: 'Judul' },
+  { type: 'todo', icon: '☑', label: 'Ceklis' },
+  { type: 'table', icon: '⊞', label: 'Tabel' },
+  { type: 'image', icon: '🖼', label: 'Gambar' },
+  { type: 'gallery', icon: '🗂', label: 'Galeri Kartu' },
+  { type: 'widget', icon: '⏱', label: 'Jam & Fokus' },
+  { type: 'callout', icon: '💡', label: 'Sorotan' },
+  { type: 'toggle', icon: '▸', label: 'Lipatan' },
+  { type: 'code', icon: '<>', label: 'Kode' },
+  { type: 'divider', icon: '―', label: 'Pemisah' },
 ];
 
 async function compressLocalImage(file: File): Promise<string> {
@@ -119,8 +136,30 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
       detail: type === 'toggle' ? '' : undefined,
       imageUrl: type === 'image' ? '' : undefined,
       imageCaption: type === 'image' ? '' : undefined,
-      tableHeaders: type === 'table' ? ['Kolom 1', 'Kolom 2'] : undefined,
-      tableRows: type === 'table' ? [['', '']] : undefined,
+      tableHeaders: type === 'table' ? ['Kolom 1', 'Kolom 2', 'Kolom 3'] : undefined,
+      tableRows: type === 'table' ? [['', '', ''], ['', '', '']] : undefined,
+      galleryItems:
+        type === 'gallery'
+          ? [
+              {
+                id: makeId('crd'),
+                icon: '✨',
+                title: 'Kartu Pertama',
+                subtitle: 'Isi ringkasan atau target',
+                tag: 'Baru',
+                imageUrl: '/covers/harian.jpg',
+              },
+              {
+                id: makeId('crd'),
+                icon: '📌',
+                title: 'Kartu Kedua',
+                subtitle: 'Bisa ubah foto dan teks',
+                tag: 'Catatan',
+                imageUrl: '/covers/kerja.jpg',
+              },
+            ]
+          : undefined,
+      widgetType: type === 'widget' ? 'clock' : undefined,
     };
 
     if (!afterId) {
@@ -174,21 +213,40 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           imageUrl: type === 'image' ? b.imageUrl || '' : undefined,
           imageCaption: type === 'image' ? b.imageCaption || '' : undefined,
           tableHeaders:
-            type === 'table' ? b.tableHeaders || ['Kolom 1', 'Kolom 2'] : undefined,
-          tableRows: type === 'table' ? b.tableRows || [['', '']] : undefined,
+            type === 'table' ? b.tableHeaders || ['Kolom 1', 'Kolom 2', 'Kolom 3'] : undefined,
+          tableRows: type === 'table' ? b.tableRows || [['', '', '']] : undefined,
+          galleryItems:
+            type === 'gallery'
+              ? b.galleryItems || [
+                  {
+                    id: makeId('crd'),
+                    icon: '✨',
+                    title: 'Kartu Baru',
+                    subtitle: 'Ringkasan singkat',
+                    tag: 'Umum',
+                    imageUrl: '/covers/harian.jpg',
+                  },
+                ]
+              : undefined,
+          widgetType: type === 'widget' ? b.widgetType || 'clock' : undefined,
         };
       })
     );
     setSlashBlockId(null);
     setSlashQuery('');
     setSlashIndex(0);
-    if (type !== 'divider' && type !== 'image' && type !== 'table') {
+    if (
+      type !== 'divider' &&
+      type !== 'image' &&
+      type !== 'table' &&
+      type !== 'gallery' &&
+      type !== 'widget'
+    ) {
       focusEditor(id);
     }
   };
 
   const handleTextChange = (block: Block, value: string) => {
-    // Convert common markdown shortcuts automatically when typed at line start.
     if (block.type === 'paragraph') {
       if (value === '# ') return applyBlockType(block.id, 'h1', true);
       if (value === '## ') return applyBlockType(block.id, 'h2', true);
@@ -269,9 +327,9 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     <div>
       {todoBlocks.length > 0 && (
         <div className="todo-summary">
-          <span>Progres daftar tugas di lembar ini</span>
+          <span>Progres daftar tugas</span>
           <strong>
-            {todoDoneCount} dari {todoBlocks.length} selesai
+            {todoDoneCount} / {todoBlocks.length} selesai
           </strong>
         </div>
       )}
@@ -388,6 +446,32 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
 
               {block.type === 'divider' ? (
                 <hr className="block-divider" />
+              ) : block.type === 'widget' ? (
+                <div className="notion-widget-editor-wrap">
+                  <div className="notion-widget-switch">
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${(block.widgetType || 'clock') === 'clock' ? 'btn-primary' : ''}`}
+                      onClick={() => updateBlock(block.id, { widgetType: 'clock' })}
+                    >
+                      Jam Langsung
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${block.widgetType === 'pomodoro' ? 'btn-primary' : ''}`}
+                      onClick={() => updateBlock(block.id, { widgetType: 'pomodoro' })}
+                    >
+                      Timer Fokus 25:00
+                    </button>
+                  </div>
+                  {block.widgetType === 'pomodoro' ? <InlinePomodoroWidget /> : <LiveClockWidget />}
+                </div>
+              ) : block.type === 'gallery' ? (
+                <GalleryBlockView
+                  items={block.galleryItems || []}
+                  editable
+                  onChange={(nextItems) => updateBlock(block.id, { galleryItems: nextItems })}
+                />
               ) : block.type === 'image' ? (
                 <div className="block-image-editor">
                   <div className="block-image-inputs">
@@ -437,27 +521,63 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                   )}
                 </div>
               ) : block.type === 'table' ? (
-                <div className="block-table-editor">
+                <div className="block-table-editor is-wysiwyg">
                   <div className="block-table-scroll">
-                    <table>
+                    <table className="read-table wysiwyg-table">
                       <thead>
                         <tr>
                           {(block.tableHeaders || ['Kolom 1', 'Kolom 2']).map((header, hi) => (
                             <th key={hi}>
-                              <input
-                                type="text"
-                                className="table-cell-input is-head"
-                                value={header}
-                                aria-label={`Judul kolom ${hi + 1}`}
-                                onChange={(e) => {
-                                  const nextHeaders = [...(block.tableHeaders || ['Kolom 1', 'Kolom 2'])];
-                                  nextHeaders[hi] = e.target.value;
-                                  updateBlock(block.id, { tableHeaders: nextHeaders });
-                                }}
-                              />
+                              <div className="wysiwyg-th-inner">
+                                <input
+                                  type="text"
+                                  className="table-cell-input is-head"
+                                  value={header}
+                                  aria-label={`Judul kolom ${hi + 1}`}
+                                  onChange={(e) => {
+                                    const nextHeaders = [...(block.tableHeaders || ['Kolom 1', 'Kolom 2'])];
+                                    nextHeaders[hi] = e.target.value;
+                                    updateBlock(block.id, { tableHeaders: nextHeaders });
+                                  }}
+                                />
+                                {(block.tableHeaders?.length || 0) > 1 && (
+                                  <button
+                                    type="button"
+                                    className="wysiwyg-col-remove"
+                                    aria-label={`Hapus kolom ${hi + 1}`}
+                                    title="Hapus kolom"
+                                    onClick={() => {
+                                      const nextHeaders = (block.tableHeaders || []).filter((_, idx) => idx !== hi);
+                                      const nextRows = (block.tableRows || []).map((r) =>
+                                        r.filter((_, idx) => idx !== hi)
+                                      );
+                                      updateBlock(block.id, { tableHeaders: nextHeaders, tableRows: nextRows });
+                                    }}
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </div>
                             </th>
                           ))}
-                          <th aria-label="Aksi baris" />
+                          <th className="wysiwyg-add-col-cell">
+                            <button
+                              type="button"
+                              className="wysiwyg-add-col-btn"
+                              aria-label="Tambah kolom tabel"
+                              title="Tambah kolom"
+                              onClick={() => {
+                                const nextHeaders = [
+                                  ...(block.tableHeaders || ['Kolom 1', 'Kolom 2']),
+                                  `Kolom ${(block.tableHeaders?.length || 2) + 1}`,
+                                ];
+                                const nextRows = (block.tableRows || [['', '']]).map((r) => [...r, '']);
+                                updateBlock(block.id, { tableHeaders: nextHeaders, tableRows: nextRows });
+                              }}
+                            >
+                              +
+                            </button>
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -471,6 +591,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                                     type="text"
                                     className="table-cell-input"
                                     value={row[ci] || ''}
+                                    placeholder="..."
                                     aria-label={`Sel baris ${ri + 1} kolom ${ci + 1}`}
                                     onChange={(e) => {
                                       const nextRows = (block.tableRows || []).map((r) => [...r]);
@@ -481,11 +602,12 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                                   />
                                 </td>
                               ))}
-                              <td>
+                              <td className="wysiwyg-row-action-cell">
                                 <button
                                   type="button"
-                                  className="btn btn-sm"
+                                  className="wysiwyg-row-remove"
                                   aria-label={`Hapus baris ${ri + 1}`}
+                                  title="Hapus baris"
                                   onClick={() => {
                                     const nextRows = (block.tableRows || []).filter((_, idx) => idx !== ri);
                                     updateBlock(block.id, {
@@ -502,34 +624,18 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                       </tbody>
                     </table>
                   </div>
-                  <div className="block-table-actions">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        const colsCount = (block.tableHeaders || ['Kolom 1', 'Kolom 2']).length;
-                        updateBlock(block.id, {
-                          tableRows: [...(block.tableRows || []), Array(colsCount).fill('')],
-                        });
-                      }}
-                    >
-                      + Baris
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        const nextHeaders = [
-                          ...(block.tableHeaders || ['Kolom 1', 'Kolom 2']),
-                          `Kolom ${(block.tableHeaders?.length || 2) + 1}`,
-                        ];
-                        const nextRows = (block.tableRows || [['', '']]).map((r) => [...r, '']);
-                        updateBlock(block.id, { tableHeaders: nextHeaders, tableRows: nextRows });
-                      }}
-                    >
-                      + Kolom
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="wysiwyg-add-row-bar"
+                    onClick={() => {
+                      const colsCount = (block.tableHeaders || ['Kolom 1', 'Kolom 2']).length;
+                      updateBlock(block.id, {
+                        tableRows: [...(block.tableRows || []), Array(colsCount).fill('')],
+                      });
+                    }}
+                  >
+                    + Tambah baris tabel
+                  </button>
                 </div>
               ) : block.type === 'code' ? (
                 <div className="block-code-box">
@@ -634,7 +740,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                       aria-label={`Blok ${block.type} nomor ${index + 1}`}
                       placeholder={
                         block.type === 'paragraph'
-                          ? "Tulis di sini, atau ketik '/' untuk perintah..."
+                          ? "Tulis catatan biasa, atau ketik '/' untuk sisip blok..."
                           : block.type === 'toggle'
                           ? 'Judul bagian yang bisa dilipat...'
                           : 'Tulis isi blok...'
@@ -723,49 +829,23 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
         })}
       </div>
 
-      <div className="insert-block-bar">
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'paragraph')}
-        >
-          + Sisipkan Blok
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'todo')}
-        >
-          + Daftar Tugas
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'callout')}
-        >
-          + Sorotan
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'table')}
-        >
-          + Tabel
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'image')}
-        >
-          + Gambar
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'code')}
-        >
-          + Kode
-        </button>
+      <div className="friendly-add-block-box">
+        <span className="friendly-add-label">+ Tambah Blok ke Catatan</span>
+        <div className="insert-block-bar">
+          {QUICK_ADD_BUTTONS.map((btnItem) => (
+            <button
+              key={btnItem.type}
+              type="button"
+              className="btn btn-sm friendly-block-pill"
+              onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, btnItem.type)}
+            >
+              <span className="friendly-block-icon" aria-hidden="true">
+                {btnItem.icon}
+              </span>
+              <span>{btnItem.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

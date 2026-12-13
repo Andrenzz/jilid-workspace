@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
-import type { Sheet, SheetView } from '../types/workspace';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  COVER_PRESETS,
+  ICON_GROUPS,
+  PAGE_BG_PRESETS,
+  resolveCoverStyle,
+} from '../lib/visualPresets';
+import type { PageBackgroundId, Sheet, SheetView } from '../types/workspace';
 
 interface SheetHeaderProps {
   sheet: Sheet;
@@ -23,6 +29,36 @@ const VIEW_TABS: Array<{ id: SheetView; label: string }> = [
   { id: 'calendar', label: 'Kalender' },
 ];
 
+async function compressCoverFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca berkas sampul.'));
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        const maxW = 1280;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export const SheetHeader: React.FC<SheetHeaderProps> = ({
   sheet,
   allSheets,
@@ -38,6 +74,26 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
   onLockNow,
 }) => {
   const [newTag, setNewTag] = useState('');
+  const [pickerTab, setPickerTab] = useState<'icon' | 'cover' | 'bg' | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pickerTab && !moreOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (pickerTab && pickerRef.current && !pickerRef.current.contains(target)) {
+        setPickerTab(null);
+      }
+      if (moreOpen && moreRef.current && !moreRef.current.contains(target)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [pickerTab, moreOpen]);
 
   const breadcrumbs: Sheet[] = [];
   let cursorParentId = sheet.parentId;
@@ -75,8 +131,220 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
     setNewTag('');
   };
 
+  const hasCover = Boolean(sheet.coverUrl);
+
   return (
     <header className="sheet-header">
+      {hasCover && (
+        <div className="sheet-cover-banner" style={resolveCoverStyle(sheet.coverUrl)}>
+          <div className="sheet-cover-actions">
+            <button
+              type="button"
+              className="btn btn-sm sheet-cover-btn"
+              onClick={() => setPickerTab(pickerTab === 'cover' ? null : 'cover')}
+            >
+              Ubah Sampul
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm sheet-cover-btn"
+              onClick={() => onUpdateSheet({ coverUrl: '' })}
+            >
+              Hapus
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className={`sheet-identity-row ${hasCover ? 'has-cover' : ''}`}>
+        {sheet.icon && (
+          <button
+            type="button"
+            className="sheet-page-icon-btn"
+            aria-label="Ubah ikon halaman"
+            title="Ubah ikon halaman"
+            onClick={() => setPickerTab(pickerTab === 'icon' ? null : 'icon')}
+          >
+            <span>{sheet.icon}</span>
+          </button>
+        )}
+
+        <div className="sheet-customize-bar" ref={pickerRef}>
+          <button
+            type="button"
+            className={`btn btn-ghost btn-sm ${pickerTab === 'icon' ? 'is-active-chip' : ''}`}
+            onClick={() => setPickerTab(pickerTab === 'icon' ? null : 'icon')}
+          >
+            {sheet.icon ? 'Ubah Ikon' : '+ Ikon'}
+          </button>
+          <button
+            type="button"
+            className={`btn btn-ghost btn-sm ${pickerTab === 'cover' ? 'is-active-chip' : ''}`}
+            onClick={() => setPickerTab(pickerTab === 'cover' ? null : 'cover')}
+          >
+            {hasCover ? 'Ganti Sampul' : '+ Sampul'}
+          </button>
+          <button
+            type="button"
+            className={`btn btn-ghost btn-sm ${pickerTab === 'bg' ? 'is-active-chip' : ''}`}
+            onClick={() => setPickerTab(pickerTab === 'bg' ? null : 'bg')}
+          >
+            Latar
+          </button>
+
+          {pickerTab && (
+            <div className="sheet-customize-popover" role="dialog" aria-label="Kustomisasi tampilan lembar">
+              <div className="customize-popover-tabs">
+                <button
+                  type="button"
+                  className={`btn btn-sm ${pickerTab === 'icon' ? 'btn-primary' : ''}`}
+                  onClick={() => setPickerTab('icon')}
+                >
+                  Ikon
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${pickerTab === 'cover' ? 'btn-primary' : ''}`}
+                  onClick={() => setPickerTab('cover')}
+                >
+                  Sampul
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${pickerTab === 'bg' ? 'btn-primary' : ''}`}
+                  onClick={() => setPickerTab('bg')}
+                >
+                  Latar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={() => setPickerTab(null)}
+                >
+                  Tutup
+                </button>
+              </div>
+
+              {pickerTab === 'icon' && (
+                <div className="customize-popover-body">
+                  {ICON_GROUPS.map((group) => (
+                    <div key={group.label} className="icon-group-block">
+                      <span className="customize-group-label">{group.label}</span>
+                      <div className="icon-picker-grid">
+                        {group.icons.map((ic) => (
+                          <button
+                            key={ic}
+                            type="button"
+                            className={`icon-choice-btn ${sheet.icon === ic ? 'is-selected' : ''}`}
+                            onClick={() => {
+                              onUpdateSheet({ icon: ic });
+                              setPickerTab(null);
+                            }}
+                          >
+                            {ic}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {sheet.icon && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        onUpdateSheet({ icon: '' });
+                        setPickerTab(null);
+                      }}
+                    >
+                      Hapus Ikon
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {pickerTab === 'cover' && (
+                <div className="customize-popover-body">
+                  <div className="cover-picker-grid">
+                    {COVER_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={`cover-choice-btn ${sheet.coverUrl === preset.url ? 'is-selected' : ''}`}
+                        onClick={() => {
+                          onUpdateSheet({ coverUrl: preset.url });
+                          setPickerTab(null);
+                        }}
+                      >
+                        <span className="cover-choice-thumb" style={resolveCoverStyle(preset.url)} />
+                        <span className="cover-choice-label">{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                    <label className="btn btn-sm block-upload-btn">
+                      <span>Unggah Foto Sampul</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          const url = await compressCoverFile(f);
+                          onUpdateSheet({ coverUrl: url });
+                          setPickerTab(null);
+                        }}
+                      />
+                    </label>
+                    {sheet.coverUrl && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          onUpdateSheet({ coverUrl: '' });
+                          setPickerTab(null);
+                        }}
+                      >
+                        Hapus Sampul
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {pickerTab === 'bg' && (
+                <div className="customize-popover-body">
+                  <span className="customize-group-label">Warna Latar Lembar</span>
+                  <div className="bg-picker-grid">
+                    {PAGE_BG_PRESETS.map((bg) => {
+                      const active = (sheet.pageBg || 'default') === bg.id;
+                      return (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          className={`bg-choice-btn ${active ? 'is-selected' : ''}`}
+                          onClick={() => {
+                            onUpdateSheet({ pageBg: bg.id as PageBackgroundId });
+                            setPickerTab(null);
+                          }}
+                        >
+                          <span
+                            className="bg-choice-swatch"
+                            style={{ backgroundColor: bg.swatchLight }}
+                          />
+                          <span>{bg.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
       {breadcrumbs.length > 0 && (
         <nav className="breadcrumb-nav" aria-label="Jalur induk lembar">
           {breadcrumbs.map((parent) => (
@@ -86,6 +354,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                 className="breadcrumb-link"
                 onClick={() => onSelectSheet(parent.id)}
               >
+                {parent.icon ? `${parent.icon} ` : ''}
                 {parent.title || 'Tanpa Judul'}
               </button>
               <span aria-hidden="true">/</span>
@@ -121,7 +390,6 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
         <div className="sheet-meta-facts">
           <span>{sheet.kind === 'database' ? 'Basis Data' : 'Lembar Naskah'}</span>
           <span>{wordCount} kata</span>
-          <span>{sheet.database.rows.length} baris data</span>
           <span>Diubah {formattedUpdated}</span>
         </div>
 
@@ -133,33 +401,92 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
           >
             {isEditing ? 'Selesai Edit (Mode Baca)' : 'Edit Lembar'}
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            aria-pressed={sheet.pinned}
-            onClick={() => onUpdateSheet({ pinned: !sheet.pinned })}
-          >
-            {sheet.pinned ? 'Lepas Sematan' : 'Sematkan'}
-          </button>
-          {hasEncryption ? (
-            <button type="button" className="btn btn-sm" onClick={onLockNow}>
-              Tutup Kunci
+
+          <div className="sheet-more-wrap" ref={moreRef}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              Lainnya ▾
             </button>
-          ) : null}
-          <button type="button" className="btn btn-sm" onClick={onOpenLockModal}>
-            {hasEncryption ? 'Atur Kunci' : 'Kunci'}
-          </button>
-          <button type="button" className="btn btn-sm" onClick={onDuplicate}>
-            Duplikat
-          </button>
-          <button type="button" className="btn btn-sm" onClick={onExportMarkdown}>
-            Ekspor .md
-          </button>
-          {sheet.deletedAt === null && (
-            <button type="button" className="btn btn-sm btn-danger" onClick={onMoveToTrash}>
-              Hapus
-            </button>
-          )}
+            {moreOpen && (
+              <div className="sheet-more-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="sheet-more-item"
+                  onClick={() => {
+                    onUpdateSheet({ pinned: !sheet.pinned });
+                    setMoreOpen(false);
+                  }}
+                >
+                  {sheet.pinned ? 'Lepas Sematan' : 'Sematkan Lembar'}
+                </button>
+                {hasEncryption && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="sheet-more-item"
+                    onClick={() => {
+                      onLockNow();
+                      setMoreOpen(false);
+                    }}
+                  >
+                    Tutup Kunci Sekarang
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="sheet-more-item"
+                  onClick={() => {
+                    onOpenLockModal();
+                    setMoreOpen(false);
+                  }}
+                >
+                  {hasEncryption ? 'Atur Sandi Kunci' : 'Kunci Lembar (AES-256)'}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="sheet-more-item"
+                  onClick={() => {
+                    onDuplicate();
+                    setMoreOpen(false);
+                  }}
+                >
+                  Duplikat Lembar
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="sheet-more-item"
+                  onClick={() => {
+                    onExportMarkdown();
+                    setMoreOpen(false);
+                  }}
+                >
+                  Ekspor ke Markdown (.md)
+                </button>
+                {sheet.deletedAt === null && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="sheet-more-item is-danger"
+                    onClick={() => {
+                      onMoveToTrash();
+                      setMoreOpen(false);
+                    }}
+                  >
+                    Pindahkan ke Sampah
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { Block, Sheet, SheetView } from '../types/workspace';
+import { GalleryBlockView, InlinePomodoroWidget, LiveClockWidget } from './NotionWidgets';
 
 interface SheetViewModeProps {
   sheet: Sheet;
@@ -91,6 +92,8 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
         b.type !== 'divider' &&
         b.type !== 'image' &&
         b.type !== 'table' &&
+        b.type !== 'gallery' &&
+        b.type !== 'widget' &&
         !b.content.trim()
     );
 
@@ -181,6 +184,18 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
         );
       case 'divider':
         return <hr key={block.id} id={`block-${block.id}`} className="block-divider" />;
+      case 'widget':
+        return (
+          <div key={block.id} id={`block-${block.id}`} className="read-widget-wrap">
+            {block.widgetType === 'pomodoro' ? <InlinePomodoroWidget /> : <LiveClockWidget />}
+          </div>
+        );
+      case 'gallery':
+        return (
+          <div key={block.id} id={`block-${block.id}`} className="read-gallery-wrap">
+            <GalleryBlockView items={block.galleryItems || []} />
+          </div>
+        );
       case 'image':
         if (!block.imageUrl) return null;
         return (

@@ -109,7 +109,15 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                     onCloseDrawerMobile();
                   }}
                 >
-                  {sheet.locked ? <LockIcon size={15} /> : <DocIcon size={16} />}
+                  {sheet.locked ? (
+                    <LockIcon size={15} />
+                  ) : sheet.icon ? (
+                    <span className="binder-emoji-icon" aria-hidden="true">
+                      {sheet.icon}
+                    </span>
+                  ) : (
+                    <DocIcon size={16} />
+                  )}
                   <span className="binder-item-title">{sheet.title || 'Tanpa Judul'}</span>
                 </button>
                 <button
@@ -361,7 +369,15 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                           onCloseDrawerMobile();
                         }}
                       >
-                        {sheet.kind === 'database' ? <TableIcon size={16} /> : <DocIcon size={16} />}
+                        {sheet.icon ? (
+                          <span className="binder-emoji-icon" aria-hidden="true">
+                            {sheet.icon}
+                          </span>
+                        ) : sheet.kind === 'database' ? (
+                          <TableIcon size={16} />
+                        ) : (
+                          <DocIcon size={16} />
+                        )}
                         <span className="binder-item-title">{sheet.title || 'Tanpa Judul'}</span>
                       </button>
                     </li>
@@ -403,7 +419,15 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                           onCloseDrawerMobile();
                         }}
                       >
-                        {sheet.locked ? <LockIcon size={15} /> : <TableIcon size={16} />}
+                        {sheet.locked ? (
+                          <LockIcon size={15} />
+                        ) : sheet.icon ? (
+                          <span className="binder-emoji-icon" aria-hidden="true">
+                            {sheet.icon}
+                          </span>
+                        ) : (
+                          <TableIcon size={16} />
+                        )}
                         <span className="binder-item-title">{sheet.title || 'Tanpa Judul'}</span>
                       </button>
                     </li>

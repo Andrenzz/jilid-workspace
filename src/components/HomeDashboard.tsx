@@ -593,7 +593,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     className="home-sheet-btn"
                     onClick={() => onOpenSheet(sheet.id)}
                   >
-                    {sheet.kind === 'database' ? <TableIcon size={15} /> : <DocIcon size={15} />}
+                    {sheet.icon ? (
+                      <span aria-hidden="true">{sheet.icon}</span>
+                    ) : sheet.kind === 'database' ? (
+                      <TableIcon size={15} />
+                    ) : (
+                      <DocIcon size={15} />
+                    )}
                     <span>{sheet.title || 'Tanpa Judul'}</span>
                   </button>
                 </li>

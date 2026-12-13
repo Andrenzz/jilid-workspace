@@ -1744,7 +1744,15 @@ export const App: React.FC = () => {
           />
         )}
 
-        <main id="main-content" className="folio-main" tabIndex={-1}>
+        <main
+          id="main-content"
+          className={`folio-main ${
+            !showHome && activeSheet && !isLockedInView && activeSheet.pageBg
+              ? `page-bg--${activeSheet.pageBg}`
+              : ''
+          }`}
+          tabIndex={-1}
+        >
           <div className={`folio-container ${isWideCanvas ? 'is-wide' : ''}`}>
             {hasAppUpdate && !dismissedUpdateBanner && (
               <div className="update-banner" role="region" aria-label="Pembaruan tersedia">

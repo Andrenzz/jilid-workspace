@@ -5,6 +5,7 @@ import {
   type WorkspaceTemplate,
 } from '../lib/templates';
 import { useModalFocusTrap } from '../lib/useModalFocusTrap';
+import { resolveCoverStyle } from '../lib/visualPresets';
 import { CloseIcon } from './Icons';
 
 interface TemplateGalleryModalProps {
@@ -66,7 +67,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
           <div>
             <h2 id="tpl-gallery-title">Galeri Template ({TEMPLATES.length} Template)</h2>
             <p className="modal-sub">
-              Pilih template siap pakai untuk catatan, tabel, papan kerja, atau agenda keluarga.
+              Pilih template visual siap pakai dengan foto sampul, ikon, tabel, dan kartu interaktif.
             </p>
           </div>
           <button
@@ -88,7 +89,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
               type="search"
               className="field-control"
               value={query}
-              placeholder="Mis. skripsi, kas, obat, perjalanan..."
+              placeholder="Mis. beasiswa, olahraga, skripsi, kas..."
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
@@ -163,6 +164,13 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
                     className={`tpl-item ${isSelected ? 'is-selected' : ''}`}
                     style={{ '--i': index } as React.CSSProperties}
                   >
+                    <span
+                      className="tpl-item-thumb"
+                      style={resolveCoverStyle(tpl.coverUrl)}
+                      aria-hidden="true"
+                    >
+                      <span className="tpl-item-icon">{tpl.icon || '📄'}</span>
+                    </span>
                     <button
                       type="button"
                       className="tpl-item-select"
@@ -190,11 +198,22 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
 
             {activePreview && (
               <aside className="tpl-preview" aria-label="Pratinjau template">
+                {activePreview.coverUrl && (
+                  <div
+                    className="tpl-preview-cover"
+                    style={resolveCoverStyle(activePreview.coverUrl)}
+                  >
+                    <span className="tpl-preview-icon-badge">{activePreview.icon || '📄'}</span>
+                  </div>
+                )}
                 <div className="tpl-preview-meta">
                   <span>{activePreview.category}</span>
                   <span>{activePreview.kind === 'database' ? 'Basis Data' : 'Lembar Naskah'}</span>
                 </div>
-                <h3>{activePreview.title}</h3>
+                <h3>
+                  {activePreview.icon ? `${activePreview.icon} ` : ''}
+                  {activePreview.title}
+                </h3>
                 <p>{activePreview.summary}</p>
 
                 {activePreview.tags.length > 0 && (
@@ -228,7 +247,17 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
                     <ul className="tpl-preview-list">
                       {(activePreview.blocks || []).slice(0, 8).map((b, i) => (
                         <li key={i}>
-                          <span className="slash-hint">[{b.type}]</span> {b.content}
+                          <span className="slash-hint">[{b.type}]</span>{' '}
+                          {b.content ||
+                            (b.type === 'gallery'
+                              ? `${b.galleryItems?.length || 0} kartu galeri`
+                              : b.type === 'table'
+                              ? `Tabel ${(b.tableHeaders || []).join(', ')}`
+                              : b.type === 'widget'
+                              ? b.widgetType === 'pomodoro'
+                                ? 'Timer Fokus 25:00'
+                                : 'Jam Langsung'
+                              : b.imageCaption || 'Gambar')}
                         </li>
                       ))}
                     </ul>

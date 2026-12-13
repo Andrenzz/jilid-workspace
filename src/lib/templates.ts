@@ -1,5 +1,15 @@
-import type { Block, BlockType, DbColumn, DbColumnType, DbRow, Sheet } from '../types/workspace';
+import type {
+  Block,
+  BlockType,
+  DbColumn,
+  DbColumnType,
+  DbRow,
+  GalleryCardItem,
+  PageBackgroundId,
+  Sheet,
+} from '../types/workspace';
 import { makeId } from './markdown';
+import { getDefaultVisualForTemplate } from './visualPresets';
 
 export const TEMPLATE_CATEGORIES = [
   'Produktif & Harian',
@@ -22,6 +32,12 @@ export interface TemplateBlockSeed {
   checked?: boolean;
   language?: string;
   detail?: string;
+  imageUrl?: string;
+  imageCaption?: string;
+  tableHeaders?: string[];
+  tableRows?: string[][];
+  galleryItems?: GalleryCardItem[];
+  widgetType?: 'clock' | 'pomodoro';
 }
 
 export interface TemplateColSeed {
@@ -37,6 +53,9 @@ export interface WorkspaceTemplate {
   kind: 'doc' | 'database';
   summary: string;
   tags: string[];
+  icon?: string;
+  coverUrl?: string;
+  pageBg?: PageBackgroundId;
   blocks?: TemplateBlockSeed[];
   columns?: TemplateColSeed[];
   sampleRow?: Record<string, string | boolean | number>;
@@ -93,7 +112,130 @@ const C_PRIO: TemplateColSeed = {
   options: ['Rendah', 'Sedang', 'Tinggi'],
 };
 
-export const TEMPLATES: WorkspaceTemplate[] = [
+export const TEMPLATES: WorkspaceTemplate[] = ([
+  {
+    id: 'tpl_p13',
+    category: 'Produktif & Harian',
+    kind: 'doc',
+    title: 'Dashboard Personal Ala Notion',
+    summary: 'Halaman beranda pribadi dengan jam langsung, timer fokus, galeri kartu cepat, daftar tugas, dan tabel jadwal harian.',
+    tags: ['dashboard', 'notion', 'widget', 'harian'],
+    icon: '✨',
+    coverUrl: '/covers/harian.jpg',
+    pageBg: 'default',
+    blocks: [
+      { type: 'callout', content: 'Mulai hari dengan tenang: pilih 3 prioritas utama, nyalakan Timer Fokus, dan centang saat selesai.' },
+      { type: 'widget', content: '', widgetType: 'clock' },
+      { type: 'widget', content: '', widgetType: 'pomodoro' },
+      { type: 'h2', content: 'Akses Cepat Ruang Kerja' },
+      {
+        type: 'gallery',
+        content: '',
+        galleryItems: [
+          { id: 'c1', icon: '🎓', title: 'Rencana Beasiswa & Kuliah', subtitle: 'Target kampus & dokumen', tag: 'Akademik', imageUrl: '/covers/beasiswa.jpg' },
+          { id: 'c2', icon: '🏃', title: 'Jurnal Olahraga Mingguan', subtitle: 'Lari, gym & hidrasi', tag: 'Kebugaran', imageUrl: '/covers/olahraga.jpg' },
+          { id: 'c3', icon: '💰', title: 'Catatan Keuangan Bulanan', subtitle: 'Pemasukan & tabungan', tag: 'Finansial', imageUrl: '/covers/keuangan.jpg' },
+        ],
+      },
+      { type: 'h2', content: 'Prioritas Hari Ini' },
+      { type: 'todo', checked: false, content: 'Selesaikan satu tugas paling penting sebelum jam 11.00' },
+      { type: 'todo', checked: false, content: 'Cek jadwal pengingat otomatis Bot WhatsApp' },
+      { type: 'todo', checked: false, content: 'Luangkan 25 menit fokus tanpa gangguan notifikasi' },
+      { type: 'h2', content: 'Tabel Blok Waktu Harian' },
+      {
+        type: 'table',
+        content: '',
+        tableHeaders: ['Jam', 'Kegiatan', 'Fokus', 'Status'],
+        tableRows: [
+          ['08:00 - 10:00', 'Kerja / belajar mendalam', 'Tinggi', 'Berjalan'],
+          ['13:00 - 15:00', 'Koordinasi & pesan penting', 'Sedang', 'Rencana'],
+          ['17:00 - 18:00', 'Olahraga ringan & minum cukup', 'Sehat', 'Rencana'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'tpl_s13',
+    category: 'Sekolah & Kuliah',
+    kind: 'doc',
+    title: 'Tracker Beasiswa & Kuliah (LPDP / IISMA)',
+    summary: 'Pantau pilihan beasiswa, syarat IELTS/TOEFL, dokumen esai, dan tenggat pendaftaran lengkap dengan foto & tabel.',
+    tags: ['beasiswa', 'lpdp', 'iisma', 'kuliah', 'sekolah'],
+    icon: '🎓',
+    coverUrl: '/covers/beasiswa.jpg',
+    pageBg: 'sky',
+    blocks: [
+      { type: 'callout', content: 'Kumpulkan seluruh target beasiswa impian Anda, lengkapi sertifikat bahasa, dan jadwalkan pengingat H-7 sebelum tenggat.' },
+      { type: 'image', content: '', imageUrl: '/covers/beasiswa.jpg', imageCaption: 'Kampus dan persiapan berkas beasiswa dalam satu jilid rapi.' },
+      { type: 'h2', content: 'Daftar Jalur Beasiswa Pilihan' },
+      {
+        type: 'gallery',
+        content: '',
+        galleryItems: [
+          { id: 'b1', icon: '🎓', title: 'LPDP Dalam & Luar Negeri', subtitle: 'S2 / S3 · Reguler & Afirmasi', tag: 'Prioritas 1', imageUrl: '/covers/beasiswa.jpg' },
+          { id: 'b2', icon: '✈️', title: 'IISMA Pertukaran Mahasiswa', subtitle: '1 Semester di Kampus Mitra', tag: 'S1 / Vokasi', imageUrl: '/covers/travel.jpg' },
+          { id: 'b3', icon: '🏆', title: 'Beasiswa Unggulan & MEXT', subtitle: 'Kurasi esai & surat rekomendasi', tag: 'Internasional', imageUrl: '/covers/kuliah.jpg' },
+        ],
+      },
+      { type: 'h2', content: 'Tabel Perbandingan & Tenggat Beasiswa' },
+      {
+        type: 'table',
+        content: '',
+        tableHeaders: ['Program Beasiswa', 'Negara / Kampus', 'Syarat Bahasa', 'Tenggat', 'Status'],
+        tableRows: [
+          ['LPDP Tahap 1', 'Indonesia / UK / AU', 'IELTS 6.5+', 'Februari', 'Siapkan Esai'],
+          ['IISMA Sarjana', 'Eropa / Asia', 'IELTS 6.0 / Duolingo', 'Maret', 'Riset Kampus'],
+          ['MEXT Research', 'Jepang', 'JLPT / Inggris', 'Mei', 'Daftar'],
+        ],
+      },
+      { type: 'h2', content: 'Checklist Berkas Wajib' },
+      { type: 'todo', checked: false, content: 'KTP, Ijazah, dan Transkrip Nilai terlegalisir (PDF siap unggah)' },
+      { type: 'todo', checked: false, content: 'Sertifikat TOEFL ITP / IELTS resmi masih berlaku' },
+      { type: 'todo', checked: false, content: 'Dua surat rekomendasi dosen atau pimpinan kerja' },
+      { type: 'todo', checked: false, content: 'Draft Personal Statement & Rencana Kontribusi untuk Indonesia' },
+    ],
+  },
+  {
+    id: 'tpl_h13',
+    category: 'Kesehatan & Lansia',
+    kind: 'doc',
+    title: 'Program Latihan & Jurnal Olahraga',
+    summary: 'Jadwal latihan fisik mingguan dengan kartu visual cabang olahraga, tabel durasi, dan checklist pemanasan.',
+    tags: ['olahraga', 'lari', 'gym', 'workout', 'kebugaran', 'kesehatan'],
+    icon: '🏃',
+    coverUrl: '/covers/olahraga.jpg',
+    pageBg: 'sage',
+    blocks: [
+      { type: 'callout', content: 'Konsistensi lebih penting daripada intensitas sesaat. Catat latihan Anda agar progres terasa tiap minggu.' },
+      { type: 'image', content: '', imageUrl: '/covers/olahraga.jpg', imageCaption: 'Target kebugaran: lari, latihan kekuatan, dan pemulihan teratur.' },
+      { type: 'h2', content: 'Cabang & Fokus Latihan' },
+      {
+        type: 'gallery',
+        content: '',
+        galleryItems: [
+          { id: 'o1', icon: '🏃', title: 'Lari Kardio & Napas', subtitle: 'Zona 2 pace santai 30-40 menit', tag: 'Kardio', imageUrl: '/covers/olahraga.jpg' },
+          { id: 'o2', icon: '🏋️', title: 'Latihan Kekuatan Otot', subtitle: 'Push-up, squat, dumbbell 3 set', tag: 'Kekuatan', imageUrl: '/covers/kesehatan.jpg' },
+          { id: 'o3', icon: '🧘', title: 'Mobilitas, Core & Yoga', subtitle: 'Peregangan punggung & plank', tag: 'Pemulihan', imageUrl: '/covers/harian.jpg' },
+        ],
+      },
+      { type: 'h2', content: 'Jadwal Olahraga Mingguan' },
+      {
+        type: 'table',
+        content: '',
+        tableHeaders: ['Hari', 'Jenis Latihan', 'Durasi', 'Target Utama', 'Selesai'],
+        tableRows: [
+          ['Senin', 'Lari Pagi / Jalan Cepat', '35 menit', '4 km santai', 'Belum'],
+          ['Rabu', 'Latihan Kekuatan Tubuh', '40 menit', '3 set full body', 'Belum'],
+          ['Jumat', 'Bersepeda / Futsal / Renang', '45 menit', 'Jaga detak jantung', 'Belum'],
+          ['Minggu', 'Peregangan & Jalan Sore', '25 menit', 'Pemulihan otot', 'Belum'],
+        ],
+      },
+      { type: 'h2', content: 'Checklist Sebelum & Sesudah Latihan' },
+      { type: 'todo', checked: false, content: 'Pemanasan dinamis 5 menit sebelum mulai' },
+      { type: 'todo', checked: false, content: 'Minum minimal 500 ml air setelah selesai olahraga' },
+      { type: 'todo', checked: false, content: 'Pendinginan dan catat progres minggu ini' },
+    ],
+  },
   // 1. Produktif & Harian (12)
   db('tpl_p01', 'Produktif & Harian', 'Agenda Tugas Harian', 'Daftar prioritas harian dengan status dan tenggat.', ['harian', 'tugas'], [
     { name: 'Tugas', type: 'text' }, C_STD_STATUS, C_PRIO, { name: 'Tanggal', type: 'date' }, { name: 'Tuntas', type: 'checkbox' },
@@ -659,7 +801,15 @@ export const TEMPLATES: WorkspaceTemplate[] = [
   doc('tpl_t10', 'Perjalanan & Acara', 'Jurnal Kenangan Perjalanan', 'Catat momen berkesan, tempat makan enak, dan rute favorit.', ['jurnal', 'travel'], [
     ['Tempat & Momen Berkesan', ['- Lokasi favorit:', '- Tempat makan yang ingin dikunjungi lagi:']],
   ]),
-];
+] as WorkspaceTemplate[]).map((tpl) => {
+  const vis = getDefaultVisualForTemplate(tpl.category, tpl.title, tpl.tags);
+  return {
+    ...tpl,
+    icon: tpl.icon || vis.icon,
+    coverUrl: tpl.coverUrl || vis.coverUrl,
+    pageBg: tpl.pageBg || vis.pageBg,
+  };
+});
 
 export function instantiateTemplate(tpl: WorkspaceTemplate): Sheet {
   const now = Date.now();
@@ -671,6 +821,14 @@ export function instantiateTemplate(tpl: WorkspaceTemplate): Sheet {
     language: b.type === 'code' ? b.language || 'text' : undefined,
     collapsed: b.type === 'toggle' ? false : undefined,
     detail: b.type === 'toggle' ? b.detail || '' : undefined,
+    imageUrl: b.imageUrl,
+    imageCaption: b.imageCaption,
+    tableHeaders: b.tableHeaders ? [...b.tableHeaders] : undefined,
+    tableRows: b.tableRows ? b.tableRows.map((r) => [...r]) : undefined,
+    galleryItems: b.galleryItems
+      ? b.galleryItems.map((g) => ({ ...g, id: makeId('crd') }))
+      : undefined,
+    widgetType: b.widgetType,
   }));
 
   const columns: DbColumn[] = (
@@ -721,6 +879,9 @@ export function instantiateTemplate(tpl: WorkspaceTemplate): Sheet {
     activeView: tpl.kind === 'database' ? 'table' : 'doc',
     pinned: false,
     tags: [...tpl.tags],
+    icon: tpl.icon,
+    coverUrl: tpl.coverUrl,
+    pageBg: tpl.pageBg || 'default',
     blocks,
     database: { columns, rows },
     snapshots: [],

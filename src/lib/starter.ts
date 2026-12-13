@@ -55,6 +55,9 @@ export function createStarterGuideSheets(): Sheet[] {
     activeView: 'doc',
     pinned: true,
     tags: ['panduan'],
+    icon: '📖',
+    coverUrl: '/covers/harian.jpg',
+    pageBg: 'default',
     blocks: [
       {
         id: makeId('blk'),
@@ -131,6 +134,37 @@ export function createStarterGuideSheets(): Sheet[] {
         imageUrl: '/icon.svg',
         imageCaption: 'Identitas visual Jilid Studio: jilid catatan dan basis data terstruktur.',
       },
+      {
+        id: makeId('blk'),
+        type: 'gallery',
+        content: '',
+        galleryItems: [
+          {
+            id: makeId('crd'),
+            icon: '🎓',
+            title: 'Template Beasiswa & Kuliah',
+            subtitle: 'Dilengkapi foto, tabel tenggat & checklist berkas',
+            tag: 'Akademik',
+            imageUrl: '/covers/beasiswa.jpg',
+          },
+          {
+            id: makeId('crd'),
+            icon: '🏃',
+            title: 'Program Olahraga & Sehat',
+            subtitle: 'Kartu cabang latihan dan jadwal mingguan',
+            tag: 'Kebugaran',
+            imageUrl: '/covers/olahraga.jpg',
+          },
+          {
+            id: makeId('crd'),
+            icon: '✨',
+            title: 'Widget Jam & Timer Fokus',
+            subtitle: 'Tambahkan langsung di lembar mana pun',
+            tag: 'Produktivitas',
+            imageUrl: '/covers/kerja.jpg',
+          },
+        ],
+      },
     ],
     database: defaultDatabaseSchema(),
     createdAt: now,
@@ -147,6 +181,9 @@ export function createStarterGuideSheets(): Sheet[] {
     activeView: 'table',
     pinned: false,
     tags: ['rencana'],
+    icon: '📅',
+    coverUrl: '/covers/kerja.jpg',
+    pageBg: 'sand',
     blocks: [
       {
         id: makeId('blk'),
