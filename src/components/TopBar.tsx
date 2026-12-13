@@ -16,6 +16,7 @@ import {
 interface TopBarProps {
   railOpen: boolean;
   onToggleRail: () => void;
+  onGoHome: () => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
   onOpenSearch: () => void;
@@ -48,6 +49,7 @@ function getSyncLabel(status: SyncStatus, pendingCount: number): string {
 export const TopBar: React.FC<TopBarProps> = ({
   railOpen,
   onToggleRail,
+  onGoHome,
   inspectorOpen,
   onToggleInspector,
   onOpenSearch,
@@ -76,10 +78,16 @@ export const TopBar: React.FC<TopBarProps> = ({
           <MenuIcon />
         </button>
 
-        <div className="brand-group">
+        <button
+          type="button"
+          className="brand-btn"
+          onClick={onGoHome}
+          aria-label="Kembali ke Beranda Jilid"
+          title="Kembali ke Beranda Jilid"
+        >
           <JilidMark size={24} />
           <span className="brand-name">Jilid</span>
-        </div>
+        </button>
 
         <button
           type="button"

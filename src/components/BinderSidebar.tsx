@@ -8,6 +8,7 @@ import {
   CloseIcon,
   DocIcon,
   GraphIcon,
+  HomeIcon,
   LockIcon,
   PlusIcon,
   TableIcon,
@@ -20,11 +21,13 @@ import {
 interface BinderSidebarProps {
   sheets: Sheet[];
   activeSheetId: string | null;
+  showHome: boolean;
   pendingReminderCount: number;
   hasAppUpdate: boolean;
   collapsedDesktop: boolean;
   drawerOpenMobile: boolean;
   onCloseDrawerMobile: () => void;
+  onGoHome: () => void;
   onSelectSheet: (id: string) => void;
   onCreateDoc: (parentId?: string | null) => void;
   onCreateDatabase: () => void;
@@ -42,11 +45,13 @@ interface BinderSidebarProps {
 export const BinderSidebar: React.FC<BinderSidebarProps> = ({
   sheets,
   activeSheetId,
+  showHome,
   pendingReminderCount,
   hasAppUpdate,
   collapsedDesktop,
   drawerOpenMobile,
   onCloseDrawerMobile,
+  onGoHome,
   onSelectSheet,
   onCreateDoc,
   onCreateDatabase,
@@ -228,6 +233,19 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
           <div className="binder-section">
             <p className="binder-label">Alat Studio</p>
             <ul className="binder-list">
+              <li>
+                <button
+                  type="button"
+                  className={`binder-item-btn ${showHome ? 'is-active' : ''}`}
+                  onClick={() => {
+                    onGoHome();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <HomeIcon />
+                  <span className="binder-item-title">Beranda</span>
+                </button>
+              </li>
               <li>
                 <button
                   type="button"

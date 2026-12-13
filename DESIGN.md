@@ -58,6 +58,8 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 2
   - **Template stagger (`.tpl-item`):** memandu mata memindai daftar 112 template secara berurutan.
   - **Theme crossfade (`html.is-theme-switching`):** menghindari kilatan mendadak saat bertukar tema terang dan gelap.
 
+- **Pembaruan v1.5.0:** ditambahkan layar masuk/daftar awal (`AuthGateView`), tutorial terpandu nomor WhatsApp tujuan (`OnboardingTutorialModal`), Beranda Studio dengan Fitur Cepat AI bahasa Indonesia (`HomeDashboard` + `smartReminderParser`), serta Mode Baca sebelum Edit lengkap dengan blok gambar dan tabel (`SheetViewMode`).
+
 ## Situs Promosi (site/)
 
 Reading this as: Situs promosi dan pusat unduhan terbuka untuk calon pengguna lintas platform, dalam bahasa visual Editorial Studio yang sama, dial ENERGY 3 / RHYTHM 3 / MOTION 3.

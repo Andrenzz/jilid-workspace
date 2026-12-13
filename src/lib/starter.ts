@@ -102,10 +102,34 @@ export function createStarterGuideSheets(): Sheet[] {
       {
         id: makeId('blk'),
         type: 'toggle',
-        collapsed: true,
+        collapsed: false,
         content: 'Cara menyinkronkan ke HP dan Laptop lain',
         detail:
-          'Klik tombol status Sinkron di kanan atas, masukkan alamat server (misalnya http://IP-Laptop:8787 saat satu Wi-Fi atau URL hosting Anda), lalu buat akun gratis atau masuk dengan akun yang sama.',
+          'Klik tombol status Sinkron di kanan atas, masuk dengan akun Anda (atau Google), lalu isi otomatis disamakan di HP, Laptop, dan Browser.',
+      },
+      {
+        id: makeId('blk'),
+        type: 'h2',
+        content: 'Ringkasan Pintasan & Fitur',
+      },
+      {
+        id: makeId('blk'),
+        type: 'table',
+        content: '',
+        tableHeaders: ['Fitur', 'Pintasan / Letak', 'Kegunaan'],
+        tableRows: [
+          ['Fitur Cepat AI', 'Beranda Jilid', 'Buat pengingat WA dari kalimat alami'],
+          ['Tangkap Cepat & Suara', 'Ctrl+Shift+N', 'Simpan ide atau dikte ke Kotak Masuk'],
+          ['Pengingat & Bot WA', 'Ctrl+Shift+R', 'Jadwalkan notifikasi ke WhatsApp Anda'],
+          ['Pencarian Global', 'Ctrl+K', 'Cari seluruh catatan, template, dan baris data'],
+        ],
+      },
+      {
+        id: makeId('blk'),
+        type: 'image',
+        content: '',
+        imageUrl: '/icon.svg',
+        imageCaption: 'Identitas visual Jilid Studio: jilid catatan dan basis data terstruktur.',
       },
     ],
     database: defaultDatabaseSchema(),

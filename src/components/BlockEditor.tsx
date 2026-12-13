@@ -24,8 +24,44 @@ const BLOCK_OPTIONS: Array<{ type: BlockType; label: string; hint: string }> = [
   { type: 'quote', label: 'Kutipan', hint: '> kutip' },
   { type: 'code', label: 'Blok Kode', hint: '``` kode' },
   { type: 'toggle', label: 'Bagian Lipat', hint: 'toggle' },
+  { type: 'image', label: 'Gambar', hint: 'foto / url' },
+  { type: 'table', label: 'Tabel Ringkas', hint: 'tabel data' },
   { type: 'divider', label: 'Garis Pemisah', hint: '---' },
 ];
+
+async function compressLocalImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (file.type === 'image/svg+xml') {
+        resolve(dataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        const maxW = 1200;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 function autoResizeTextarea(el: HTMLTextAreaElement | null) {
   if (!el) return;
@@ -81,6 +117,10 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
       language: type === 'code' ? 'javascript' : undefined,
       collapsed: type === 'toggle' ? false : undefined,
       detail: type === 'toggle' ? '' : undefined,
+      imageUrl: type === 'image' ? '' : undefined,
+      imageCaption: type === 'image' ? '' : undefined,
+      tableHeaders: type === 'table' ? ['Kolom 1', 'Kolom 2'] : undefined,
+      tableRows: type === 'table' ? [['', '']] : undefined,
     };
 
     if (!afterId) {
@@ -131,13 +171,18 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           language: type === 'code' ? b.language || 'javascript' : undefined,
           collapsed: type === 'toggle' ? false : undefined,
           detail: type === 'toggle' ? b.detail || '' : undefined,
+          imageUrl: type === 'image' ? b.imageUrl || '' : undefined,
+          imageCaption: type === 'image' ? b.imageCaption || '' : undefined,
+          tableHeaders:
+            type === 'table' ? b.tableHeaders || ['Kolom 1', 'Kolom 2'] : undefined,
+          tableRows: type === 'table' ? b.tableRows || [['', '']] : undefined,
         };
       })
     );
     setSlashBlockId(null);
     setSlashQuery('');
     setSlashIndex(0);
-    if (type !== 'divider') {
+    if (type !== 'divider' && type !== 'image' && type !== 'table') {
       focusEditor(id);
     }
   };
@@ -343,6 +388,149 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
 
               {block.type === 'divider' ? (
                 <hr className="block-divider" />
+              ) : block.type === 'image' ? (
+                <div className="block-image-editor">
+                  <div className="block-image-inputs">
+                    <input
+                      type="url"
+                      className="field-control"
+                      value={block.imageUrl || ''}
+                      aria-label="URL gambar"
+                      placeholder="Tempel URL gambar (https://... atau unggah foto)"
+                      onChange={(e) => updateBlock(block.id, { imageUrl: e.target.value })}
+                    />
+                    <label className="btn btn-sm block-upload-btn">
+                      <span>Pilih Foto</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const compressed = await compressLocalImage(file);
+                            updateBlock(block.id, {
+                              imageUrl: compressed,
+                              imageCaption: block.imageCaption || file.name.replace(/\.[^.]+$/, ''),
+                            });
+                            onAnnounce('Gambar ditambahkan ke catatan.');
+                          } catch {
+                            onAnnounce('Gagal memproses gambar.');
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    className="field-control"
+                    value={block.imageCaption || ''}
+                    aria-label="Keterangan gambar"
+                    placeholder="Keterangan gambar (opsional)"
+                    onChange={(e) => updateBlock(block.id, { imageCaption: e.target.value })}
+                  />
+                  {block.imageUrl && (
+                    <figure className="block-image-preview">
+                      <img src={block.imageUrl} alt={block.imageCaption || 'Pratinjau gambar'} />
+                    </figure>
+                  )}
+                </div>
+              ) : block.type === 'table' ? (
+                <div className="block-table-editor">
+                  <div className="block-table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          {(block.tableHeaders || ['Kolom 1', 'Kolom 2']).map((header, hi) => (
+                            <th key={hi}>
+                              <input
+                                type="text"
+                                className="table-cell-input is-head"
+                                value={header}
+                                aria-label={`Judul kolom ${hi + 1}`}
+                                onChange={(e) => {
+                                  const nextHeaders = [...(block.tableHeaders || ['Kolom 1', 'Kolom 2'])];
+                                  nextHeaders[hi] = e.target.value;
+                                  updateBlock(block.id, { tableHeaders: nextHeaders });
+                                }}
+                              />
+                            </th>
+                          ))}
+                          <th aria-label="Aksi baris" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(block.tableRows || [['', '']]).map((row, ri) => {
+                          const colsCount = (block.tableHeaders || ['Kolom 1', 'Kolom 2']).length;
+                          return (
+                            <tr key={ri}>
+                              {Array.from({ length: colsCount }).map((_, ci) => (
+                                <td key={ci}>
+                                  <input
+                                    type="text"
+                                    className="table-cell-input"
+                                    value={row[ci] || ''}
+                                    aria-label={`Sel baris ${ri + 1} kolom ${ci + 1}`}
+                                    onChange={(e) => {
+                                      const nextRows = (block.tableRows || []).map((r) => [...r]);
+                                      if (!nextRows[ri]) nextRows[ri] = Array(colsCount).fill('');
+                                      nextRows[ri][ci] = e.target.value;
+                                      updateBlock(block.id, { tableRows: nextRows });
+                                    }}
+                                  />
+                                </td>
+                              ))}
+                              <td>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  aria-label={`Hapus baris ${ri + 1}`}
+                                  onClick={() => {
+                                    const nextRows = (block.tableRows || []).filter((_, idx) => idx !== ri);
+                                    updateBlock(block.id, {
+                                      tableRows: nextRows.length > 0 ? nextRows : [Array(colsCount).fill('')],
+                                    });
+                                  }}
+                                >
+                                  ×
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="block-table-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const colsCount = (block.tableHeaders || ['Kolom 1', 'Kolom 2']).length;
+                        updateBlock(block.id, {
+                          tableRows: [...(block.tableRows || []), Array(colsCount).fill('')],
+                        });
+                      }}
+                    >
+                      + Baris
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const nextHeaders = [
+                          ...(block.tableHeaders || ['Kolom 1', 'Kolom 2']),
+                          `Kolom ${(block.tableHeaders?.length || 2) + 1}`,
+                        ];
+                        const nextRows = (block.tableRows || [['', '']]).map((r) => [...r, '']);
+                        updateBlock(block.id, { tableHeaders: nextHeaders, tableRows: nextRows });
+                      }}
+                    >
+                      + Kolom
+                    </button>
+                  </div>
+                </div>
               ) : block.type === 'code' ? (
                 <div className="block-code-box">
                   <div className="block-code-head">
@@ -556,6 +744,20 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'callout')}
         >
           + Sorotan
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'table')}
+        >
+          + Tabel
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'image')}
+        >
+          + Gambar
         </button>
         <button
           type="button"

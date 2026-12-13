@@ -64,6 +64,23 @@ export function sheetToMarkdown(sheet: Sheet): string {
       case 'divider':
         lines.push('---', '');
         break;
+      case 'image':
+        if (block.imageUrl) {
+          lines.push(`![${block.imageCaption || block.content || 'Gambar'}](${block.imageUrl})`, '');
+        }
+        break;
+      case 'table': {
+        const headers = block.tableHeaders || ['Kolom 1', 'Kolom 2'];
+        const tRows = block.tableRows || [];
+        lines.push(`| ${headers.map((h) => h.replace(/\|/g, '\\|')).join(' | ')} |`);
+        lines.push(`| ${headers.map(() => '---').join(' | ')} |`);
+        for (const r of tRows) {
+          const cells = headers.map((_, ci) => String(r[ci] || '').replace(/\|/g, '\\|'));
+          lines.push(`| ${cells.join(' | ')} |`);
+        }
+        lines.push('');
+        break;
+      }
       default:
         lines.push(block.content, '');
         break;

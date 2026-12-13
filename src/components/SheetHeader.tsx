@@ -5,6 +5,8 @@ interface SheetHeaderProps {
   sheet: Sheet;
   allSheets: Sheet[];
   hasEncryption: boolean;
+  isEditing: boolean;
+  onToggleEdit: () => void;
   onSelectSheet: (id: string) => void;
   onUpdateSheet: (patch: Partial<Sheet>) => void;
   onDuplicate: () => void;
@@ -25,6 +27,8 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
   sheet,
   allSheets,
   hasEncryption,
+  isEditing,
+  onToggleEdit,
   onSelectSheet,
   onUpdateSheet,
   onDuplicate,
@@ -92,19 +96,25 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
       )}
 
       <div className="sheet-title-row">
-        <h1 className="sheet-title-heading">
-          <label htmlFor="sheet-title-field" className="sr-only">
-            Judul lembar
-          </label>
-          <input
-            id="sheet-title-field"
-            type="text"
-            className="sheet-title-input"
-            value={sheet.title}
-            placeholder="Judul lembar..."
-            onChange={(e) => onUpdateSheet({ title: e.target.value })}
-          />
-        </h1>
+        {isEditing ? (
+          <h1 className="sheet-title-heading">
+            <label htmlFor="sheet-title-field" className="sr-only">
+              Judul lembar
+            </label>
+            <input
+              id="sheet-title-field"
+              type="text"
+              className="sheet-title-input"
+              value={sheet.title}
+              placeholder="Judul lembar..."
+              onChange={(e) => onUpdateSheet({ title: e.target.value })}
+            />
+          </h1>
+        ) : (
+          <h1 id="sheet-title-field" className="sheet-title-read">
+            {sheet.title || 'Tanpa Judul'}
+          </h1>
+        )}
       </div>
 
       <div className="sheet-meta-bar">
@@ -116,6 +126,13 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
         </div>
 
         <div className="sheet-actions">
+          <button
+            type="button"
+            className={`btn btn-sm ${isEditing ? '' : 'btn-primary'}`}
+            onClick={onToggleEdit}
+          >
+            {isEditing ? 'Selesai Edit (Mode Baca)' : 'Edit Lembar'}
+          </button>
           <button
             type="button"
             className="btn btn-sm"
@@ -146,34 +163,40 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
         </div>
       </div>
 
-      <div className="tag-row">
-        {sheet.tags.map((tag) => (
-          <span key={tag} className="tag-chip">
-            #{tag}
-            <button
-              type="button"
-              className="tag-remove"
-              aria-label={`Hapus tag ${tag}`}
-              onClick={() => onUpdateSheet({ tags: sheet.tags.filter((t) => t !== tag) })}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        <form onSubmit={handleAddTag}>
-          <label htmlFor="add-tag-input" className="sr-only">
-            Tambah tag lembar
-          </label>
-          <input
-            id="add-tag-input"
-            type="text"
-            className="tag-input"
-            value={newTag}
-            placeholder="+ Tambah tag"
-            onChange={(e) => setNewTag(e.target.value)}
-          />
-        </form>
-      </div>
+      {(sheet.tags.length > 0 || isEditing) && (
+        <div className="tag-row">
+          {sheet.tags.map((tag) => (
+            <span key={tag} className="tag-chip">
+              #{tag}
+              {isEditing && (
+                <button
+                  type="button"
+                  className="tag-remove"
+                  aria-label={`Hapus tag ${tag}`}
+                  onClick={() => onUpdateSheet({ tags: sheet.tags.filter((t) => t !== tag) })}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+          {isEditing && (
+            <form onSubmit={handleAddTag}>
+              <label htmlFor="add-tag-input" className="sr-only">
+                Tambah tag lembar
+              </label>
+              <input
+                id="add-tag-input"
+                type="text"
+                className="tag-input"
+                value={newTag}
+                placeholder="+ Tambah tag"
+                onChange={(e) => setNewTag(e.target.value)}
+              />
+            </form>
+          )}
+        </div>
+      )}
 
       <div className="view-tabs" role="tablist" aria-label="Mode tampilan lembar">
         {VIEW_TABS.map((tab) => {

@@ -162,7 +162,18 @@ section[id] {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+.header-github-btn {
+  gap: 6px;
+}
+
+@media (max-width: 420px) {
+  .header-github-btn {
+    padding: 0 10px;
+    font-size: 0.82rem;
+  }
 }
 
 .nav-toggle {

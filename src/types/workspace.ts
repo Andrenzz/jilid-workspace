@@ -10,7 +10,9 @@ export type BlockType =
   | 'quote'
   | 'code'
   | 'toggle'
-  | 'divider';
+  | 'divider'
+  | 'image'
+  | 'table';
 
 export interface Block {
   id: string;
@@ -20,6 +22,10 @@ export interface Block {
   language?: string;
   collapsed?: boolean;
   detail?: string;
+  imageUrl?: string;
+  imageCaption?: string;
+  tableHeaders?: string[];
+  tableRows?: string[][];
 }
 
 export type DbColumnType = 'text' | 'status' | 'priority' | 'date' | 'checkbox' | 'number';

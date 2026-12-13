@@ -1,9 +1,9 @@
 {
   "ok": true,
-  "version": "1.4.0",
-  "buildNumber": 4,
+  "version": "1.5.0",
+  "buildNumber": 5,
   "releaseDate": "2026-12-13",
-  "changelog": "Animasi antarmuka yang halus, situs unduhan resmi, dan rilis publik APK serta Windows.",
+  "changelog": "Beranda studio baru dengan Fitur Cepat AI untuk pengingat jadwal, layar masuk/daftar awal, dan tutorial nomor WhatsApp.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

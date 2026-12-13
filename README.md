@@ -13,6 +13,9 @@ Jilid adalah ruang kerja catatan, wiki, dan basis data bebas pakai untuk Browser
 
 ## Fitur Utama
 
+- **Layar Masuk Awal & Tutorial WhatsApp:** pengguna baru langsung disambut layar daftar/masuk (email atau Google) dan tutorial singkat mengisi nomor WhatsApp tujuan; pengguna yang sudah masuk langsung membuka Beranda.
+- **Beranda Studio & Fitur Cepat AI:** ketik jadwal sehari-hari (hari, tanggal, jam, menit, dan topik) agar pengingat WhatsApp serta catatan baru dibuat otomatis langsung dari Beranda.
+- **Mode Baca Rapi & Editor Blok Lengkap:** setiap catatan terbuka dalam Mode Baca untuk meninjau teks, checklist, tabel ringkas, kode, dan gambar sebelum menekan Edit Lembar.
 - **112 Template Siap Pakai:** meliputi catatan kuliah, skripsi, proyek tim, keuangan rumah tangga, agenda keluarga, dan basis data kerja dalam bahasa Indonesia.
 - **Grafik Pengetahuan:** memetakan keterhubungan antar lembar lewat tautan `[[Judul]]` dan backlink.
 - **Timer Fokus & Mode Sunyi:** menjaga konsentrasi menulis lengkap dengan penghitung sesi fokus.

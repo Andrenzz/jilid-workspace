@@ -1,18 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AuthGateView } from './components/AuthGateView';
 import { BinderSidebar } from './components/BinderSidebar';
 import { BlockEditor } from './components/BlockEditor';
 import { CommandPalette } from './components/CommandPalette';
 import { DatabaseView } from './components/DatabaseView';
-import { EmptyWorkspace } from './components/EmptyWorkspace';
 import { FlashcardModal } from './components/FlashcardModal';
 import { FocusTimerModal } from './components/FocusTimerModal';
+import { HomeDashboard } from './components/HomeDashboard';
 import { InspectorPanel } from './components/InspectorPanel';
 import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { QuickReminderModal } from './components/QuickReminderModal';
 import { SheetHeader } from './components/SheetHeader';
 import { LockSetupModal, SheetLockView } from './components/SheetLockView';
+import { SheetViewMode } from './components/SheetViewMode';
 import { SyncModal } from './components/SyncModal';
 import { TemplateGalleryModal } from './components/TemplateGalleryModal';
 import { TopBar } from './components/TopBar';
@@ -38,6 +41,9 @@ import {
   sheetToMarkdown,
 } from './lib/markdown';
 import {
+  createQuickAiNoteBlocks,
+} from './lib/smartReminderParser';
+import {
   createBlankDatabase,
   createBlankDoc,
   createStarterGuideSheets,
@@ -48,6 +54,7 @@ import {
   sbCreateReminder,
   sbDeleteReminder,
   sbGetSession,
+  sbGetWaSettings,
   sbInvokeWhatsappDispatch,
   sbListReminders,
   sbLogin,
@@ -56,6 +63,7 @@ import {
   sbPullSheets,
   sbPushSheets,
   sbRegister,
+  sbSaveWaSettings,
   sbSubscribeRealtime,
   sbUpdateReminder,
 } from './lib/supabaseClient';
@@ -66,6 +74,7 @@ import {
   fetchAppVersion,
   fetchCurrentUser,
   getDefaultServerUrl,
+  getWaSettingsApi,
   listRemindersApi,
   loginAccount,
   loginWithGoogleToken,
@@ -75,6 +84,7 @@ import {
   pushSheetsToServer,
   registerAccount,
   retryReminderWaApi,
+  saveWaSettingsApi,
   updateReminderApi,
 } from './lib/syncClient';
 import { instantiateTemplate, type WorkspaceTemplate } from './lib/templates';
@@ -120,6 +130,16 @@ export const App: React.FC = () => {
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [lockModalOpen, setLockModalOpen] = useState(false);
+
+  const [guestMode, setGuestMode] = useState(false);
+  const [showHome, setShowHome] = useState(true);
+  const [isEditingSheet, setIsEditingSheet] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [waTargetPhone, setWaTargetPhone] = useState('');
+
+  const onboardingDoneRef = useRef(onboardingDone);
+  onboardingDoneRef.current = onboardingDone;
 
   const [unlockedPayloads, setUnlockedPayloads] = useState<
     Record<string, { blocks: Block[]; database: Sheet['database'] }>
@@ -208,6 +228,9 @@ export const App: React.FC = () => {
           storedActiveId,
           storedReviews,
           storedReminders,
+          storedGuestMode,
+          storedOnboardingDone,
+          storedWaPhone,
         ] = await Promise.all([
           getAllSheets(),
           getKv<ThemeMode>('theme', 'light'),
@@ -219,6 +242,9 @@ export const App: React.FC = () => {
           getKv<string | null>('activeSheetId', null),
           getKv<Record<string, FlashcardReviewState>>('flashcardReviews', {}),
           getKv<ReminderItem[]>('reminders', []),
+          getKv<boolean>('guestMode', false),
+          getKv<boolean>('onboardingDone', false),
+          getKv<string>('waTargetPhone', ''),
         ]);
 
         if (cancelled) return;
@@ -276,6 +302,9 @@ export const App: React.FC = () => {
         setTheme(storedTheme === 'dark' ? 'dark' : 'light');
         setServerUrl(resolvedUrl);
         setSession(resolvedSession);
+        setGuestMode(Boolean(storedGuestMode));
+        setOnboardingDone(Boolean(storedOnboardingDone));
+        setWaTargetPhone(storedWaPhone || '');
         setDeviceId(resolvedDeviceId);
         setPendingIds(storedPending);
         setLastSyncAt(storedLastSync);
@@ -289,6 +318,28 @@ export const App: React.FC = () => {
 
         if (resolvedSession) {
           setSyncStatus(storedPending.length > 0 ? 'offline_pending' : 'synced');
+          if (!storedOnboardingDone) {
+            setOnboardingOpen(true);
+          }
+          if (isSupabaseEnabled()) {
+            sbGetWaSettings(resolvedSession.user.id)
+              .then((wa) => {
+                if (!cancelled && wa.targetPhone) {
+                  setWaTargetPhone(wa.targetPhone);
+                  setKv('waTargetPhone', wa.targetPhone);
+                }
+              })
+              .catch(() => {});
+          } else {
+            getWaSettingsApi(resolvedUrl, resolvedSession.token)
+              .then((res) => {
+                if (!cancelled && res.settings.targetPhone) {
+                  setWaTargetPhone(res.settings.targetPhone);
+                  setKv('waTargetPhone', res.settings.targetPhone);
+                }
+              })
+              .catch(() => {});
+          }
         } else {
           setSyncStatus('local');
         }
@@ -751,17 +802,27 @@ export const App: React.FC = () => {
     return rawActiveSheet;
   }, [rawActiveSheet, unlockedPayloads]);
 
+  const handleSelectAndOpenSheet = (id: string) => {
+    setActiveSheetId(id);
+    setShowHome(false);
+    setIsEditingSheet(false);
+  };
+
   const handleCreateDoc = async (parentId: string | null = null, customTitle?: string) => {
     const doc = createBlankDoc(parentId, customTitle || 'Lembar Baru');
     await persistSheetUpdate(doc);
     setActiveSheetId(doc.id);
     setFocusedBlockId(doc.blocks[0]?.id || null);
+    setShowHome(false);
+    setIsEditingSheet(true);
   };
 
   const handleCreateDatabase = async () => {
     const db = createBlankDatabase(null, 'Basis Data Baru');
     await persistSheetUpdate(db);
     setActiveSheetId(db.id);
+    setShowHome(false);
+    setIsEditingSheet(true);
   };
 
   const handleUseTemplate = async (tpl: WorkspaceTemplate) => {
@@ -769,6 +830,8 @@ export const App: React.FC = () => {
     await persistSheetUpdate(sheet);
     setActiveSheetId(sheet.id);
     setFocusedBlockId(sheet.blocks[0]?.id || null);
+    setShowHome(false);
+    setIsEditingSheet(false);
     announce(`Template "${tpl.title}" dibuat.`);
   };
 
@@ -777,10 +840,38 @@ export const App: React.FC = () => {
     await putManySheets(starter);
     setSheets((prev) => [...starter, ...prev]);
     setActiveSheetId(starter[0].id);
+    setShowHome(false);
+    setIsEditingSheet(false);
     for (const s of starter) {
       await queueSyncForSheet(s.id);
     }
     announce('Panduan singkat dimuat.');
+  };
+
+  const handleQuickAiNote = async (prompt: string) => {
+    const built = createQuickAiNoteBlocks(prompt);
+    const now = Date.now();
+    const doc: Sheet = {
+      id: makeId('sht'),
+      title: built.title,
+      kind: 'doc',
+      parentId: null,
+      tags: ['cepat-ai'],
+      pinned: false,
+      activeView: 'doc',
+      blocks: built.blocks,
+      database: createBlankDatabase().database,
+      snapshots: [],
+      locked: false,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+    await persistSheetUpdate(doc);
+    setActiveSheetId(doc.id);
+    setFocusedBlockId(doc.blocks[0]?.id || null);
+    setShowHome(false);
+    announce(`Lembar "${doc.title}" dibuat.`);
   };
 
   const handleUpdateActiveSheet = async (patch: Partial<Sheet>) => {
@@ -1222,15 +1313,57 @@ export const App: React.FC = () => {
     await setKv('serverUrl', normalized);
   };
 
+  const handleSaveQuickWaPhone = async (rawPhone: string) => {
+    const cleaned = rawPhone.trim();
+    if (!cleaned) return;
+    setWaTargetPhone(cleaned);
+    await setKv('waTargetPhone', cleaned);
+
+    const activeSess = sessionRef.current;
+    if (!activeSess) return;
+
+    if (isSupabaseEnabled()) {
+      const existing = await sbGetWaSettings(activeSess.user.id).catch(() => null);
+      const tokenFallback = existing?.hasToken ? undefined : `jld_${makeId('wa')}`;
+      await sbSaveWaSettings(activeSess.user.id, {
+        enabled: true,
+        provider: existing?.provider || 'custom_webhook',
+        endpointUrl: existing?.endpointUrl || '',
+        apiToken: tokenFallback,
+        targetPhone: cleaned,
+        sessionName: existing?.sessionName || 'default',
+      });
+    } else {
+      const existingRes = await getWaSettingsApi(serverUrlRef.current, activeSess.token).catch(
+        () => null
+      );
+      const existing = existingRes?.settings;
+      await saveWaSettingsApi(serverUrlRef.current, activeSess.token, {
+        enabled: true,
+        provider: existing?.provider || 'custom_webhook',
+        endpointUrl: existing?.endpointUrl || '',
+        apiToken: existing?.hasToken ? undefined : `jld_${makeId('wa')}`,
+        targetPhone: cleaned,
+        sessionName: existing?.sessionName || 'default',
+      });
+    }
+  };
+
   const completeSessionLogin = async (auth: AuthSession, url: string, msg: string) => {
     setSession(auth);
     await setKv('authSession', auth);
+    setGuestMode(false);
+    await setKv('guestMode', false);
     setLastSyncAt(0);
     await setKv('lastSyncAt', 0);
     const allIds = sheetsRef.current.map((s) => s.id);
     setPendingIds(allIds);
     await setKv('pendingIds', allIds);
     await runFullSync(auth, url);
+    setShowHome(true);
+    if (!onboardingDoneRef.current) {
+      setOnboardingOpen(true);
+    }
     announce(msg);
   };
 
@@ -1283,10 +1416,32 @@ export const App: React.FC = () => {
     }
     setSession(null);
     await setKv('authSession', null);
+    setGuestMode(false);
+    await setKv('guestMode', false);
     setLastSyncAt(0);
     await setKv('lastSyncAt', 0);
     setSyncStatus('local');
     announce('Keluar dari akun sinkronisasi. Data lokal tetap tersimpan.');
+  };
+
+  const handleContinueLocal = async () => {
+    setGuestMode(true);
+    await setKv('guestMode', true);
+    setShowHome(true);
+    if (!onboardingDoneRef.current) {
+      setOnboardingOpen(true);
+    }
+  };
+
+  const handleFinishOnboarding = async (loadStarter = false) => {
+    setOnboardingDone(true);
+    await setKv('onboardingDone', true);
+    setOnboardingOpen(false);
+    if (loadStarter) {
+      await handleLoadStarter();
+    } else {
+      setShowHome(true);
+    }
   };
 
   const handleToggleRail = () => {
@@ -1306,6 +1461,52 @@ export const App: React.FC = () => {
       activeSheet.activeView === 'board' ||
       activeSheet.activeView === 'calendar');
 
+  if (loading) {
+    return (
+      <div className="auth-gate">
+        <main id="main-content" className="auth-gate-main" tabIndex={-1}>
+          <section className="empty-studio" aria-busy="true">
+            <h1>Memuat ruang kerja lokal...</h1>
+            <p>Membaca lembar catatan dan basis data dari penyimpanan perangkat.</p>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="auth-gate">
+        <main id="main-content" className="auth-gate-main" tabIndex={-1}>
+          <section className="empty-studio" role="alert">
+            <h1>Penyimpanan lokal gagal dibuka</h1>
+            <p>{loadError}</p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => window.location.reload()}
+            >
+              Muat Ulang Aplikasi
+            </button>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (!session && !guestMode) {
+    return (
+      <AuthGateView
+        serverUrl={serverUrl}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        onContinueLocal={handleContinueLocal}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <a href="#main-content" className="skip-link">
@@ -1316,6 +1517,7 @@ export const App: React.FC = () => {
         <TopBar
           railOpen={isCompactViewport ? drawerOpenMobile : !railCollapsedDesktop}
           onToggleRail={handleToggleRail}
+          onGoHome={() => setShowHome(true)}
           inspectorOpen={inspectorOpen}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           onOpenSearch={() => setPaletteOpen(true)}
@@ -1349,12 +1551,14 @@ export const App: React.FC = () => {
           <BinderSidebar
             sheets={sheets}
             activeSheetId={activeSheetId}
+            showHome={showHome}
             pendingReminderCount={pendingReminderCount}
             hasAppUpdate={hasAppUpdate}
             collapsedDesktop={railCollapsedDesktop}
             drawerOpenMobile={drawerOpenMobile}
             onCloseDrawerMobile={() => setDrawerOpenMobile(false)}
-            onSelectSheet={(id) => setActiveSheetId(id)}
+            onGoHome={() => setShowHome(true)}
+            onSelectSheet={handleSelectAndOpenSheet}
             onCreateDoc={(parentId) => handleCreateDoc(parentId ?? null)}
             onCreateDatabase={handleCreateDatabase}
             onOpenTemplates={() => setTemplateModalOpen(true)}
@@ -1441,29 +1645,25 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            {loading ? (
-              <section className="empty-studio" aria-busy="true">
-                <h1>Memuat ruang kerja lokal...</h1>
-                <p>Membaca lembar catatan dan basis data dari penyimpanan perangkat.</p>
-              </section>
-            ) : loadError ? (
-              <section className="empty-studio" role="alert">
-                <h1>Penyimpanan lokal gagal dibuka</h1>
-                <p>{loadError}</p>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => window.location.reload()}
-                >
-                  Muat Ulang Aplikasi
-                </button>
-              </section>
-            ) : !activeSheet ? (
-              <EmptyWorkspace
+            {showHome || !activeSheet ? (
+              <HomeDashboard
+                userName={session?.user.name || null}
+                isSignedIn={Boolean(session)}
+                waTargetPhone={waTargetPhone}
+                reminders={reminders}
+                sheets={sheets}
+                onSaveQuickWaPhone={handleSaveQuickWaPhone}
+                onCreateReminder={handleCreateReminder}
+                onUpdateReminder={handleUpdateReminder}
+                onQuickAiNote={handleQuickAiNote}
+                onOpenSheet={handleSelectAndOpenSheet}
                 onCreateDoc={() => handleCreateDoc(null)}
                 onCreateDatabase={handleCreateDatabase}
                 onOpenTemplates={() => setTemplateModalOpen(true)}
                 onLoadStarter={handleLoadStarter}
+                onOpenTutorial={() => setOnboardingOpen(true)}
+                onOpenReminders={() => setReminderModalOpen(true)}
+                onOpenSync={() => setSyncModalOpen(true)}
               />
             ) : isLockedInView ? (
               <SheetLockView title={activeSheet.title} onUnlock={handleUnlockActiveSheet} />
@@ -1492,7 +1692,9 @@ export const App: React.FC = () => {
                     sheet={activeSheet}
                     allSheets={sheets}
                     hasEncryption={Boolean(activeSheet.locked)}
-                    onSelectSheet={(id) => setActiveSheetId(id)}
+                    isEditing={isEditingSheet}
+                    onToggleEdit={() => setIsEditingSheet((v) => !v)}
+                    onSelectSheet={handleSelectAndOpenSheet}
                     onUpdateSheet={handleUpdateActiveSheet}
                     onDuplicate={handleDuplicateActive}
                     onExportMarkdown={() => {
@@ -1508,15 +1710,27 @@ export const App: React.FC = () => {
                   />
 
                   {activeSheet.activeView === 'doc' ? (
-                    <BlockEditor
-                      blocks={activeSheet.blocks}
-                      allSheets={sheets}
-                      focusedBlockId={focusedBlockId}
-                      onFocusBlock={setFocusedBlockId}
-                      onChangeBlocks={handleChangeBlocks}
-                      onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
-                      onAnnounce={announce}
-                    />
+                    isEditingSheet ? (
+                      <BlockEditor
+                        blocks={activeSheet.blocks}
+                        allSheets={sheets}
+                        focusedBlockId={focusedBlockId}
+                        onFocusBlock={setFocusedBlockId}
+                        onChangeBlocks={handleChangeBlocks}
+                        onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
+                        onAnnounce={announce}
+                      />
+                    ) : (
+                      <SheetViewMode
+                        sheet={activeSheet}
+                        allSheets={sheets}
+                        onChangeBlocks={handleChangeBlocks}
+                        onEnterEdit={() => setIsEditingSheet(true)}
+                        onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
+                        onSwitchView={(view) => handleUpdateActiveSheet({ activeView: view })}
+                        onAnnounce={announce}
+                      />
+                    )
                   ) : (
                     <DatabaseView sheet={activeSheet} onUpdateDatabase={handleUpdateDatabase} />
                   )}
@@ -1526,7 +1740,7 @@ export const App: React.FC = () => {
           </div>
         </main>
 
-        {!zenMode && inspectorOpen && activeSheet && !isLockedInView && (
+        {!zenMode && !showHome && inspectorOpen && activeSheet && !isLockedInView && (
           <InspectorPanel
             sheet={activeSheet}
             allSheets={sheets}
@@ -1560,7 +1774,7 @@ export const App: React.FC = () => {
         open={paletteOpen}
         sheets={sheets}
         onClose={() => setPaletteOpen(false)}
-        onSelectSheet={(id) => setActiveSheetId(id)}
+        onSelectSheet={handleSelectAndOpenSheet}
         onCreateDoc={() => handleCreateDoc(null)}
         onCreateDatabase={handleCreateDatabase}
         onOpenTemplates={() => setTemplateModalOpen(true)}
@@ -1583,7 +1797,7 @@ export const App: React.FC = () => {
         sheets={sheets}
         activeSheetId={activeSheetId}
         onClose={() => setGraphModalOpen(false)}
-        onSelectSheet={(id) => setActiveSheetId(id)}
+        onSelectSheet={handleSelectAndOpenSheet}
       />
 
       <FocusTimerModal
@@ -1614,7 +1828,31 @@ export const App: React.FC = () => {
 
       <QuickReminderModal
         open={reminderModalOpen}
-        onClose={() => setReminderModalOpen(false)}
+        onClose={() => {
+          setReminderModalOpen(false);
+          const sess = sessionRef.current;
+          if (sess) {
+            if (isSupabaseEnabled()) {
+              sbGetWaSettings(sess.user.id)
+                .then((wa) => {
+                  if (wa.targetPhone) {
+                    setWaTargetPhone(wa.targetPhone);
+                    setKv('waTargetPhone', wa.targetPhone);
+                  }
+                })
+                .catch(() => {});
+            } else {
+              getWaSettingsApi(serverUrlRef.current, sess.token)
+                .then((res) => {
+                  if (res.settings.targetPhone) {
+                    setWaTargetPhone(res.settings.targetPhone);
+                    setKv('waTargetPhone', res.settings.targetPhone);
+                  }
+                })
+                .catch(() => {});
+            }
+          }
+        }}
         reminders={reminders}
         serverUrl={serverUrl}
         token={session?.token || null}
@@ -1623,6 +1861,21 @@ export const App: React.FC = () => {
         onUpdateReminder={handleUpdateReminder}
         onDeleteReminder={handleDeleteReminder}
         onRetryWa={handleRetryReminderWa}
+      />
+
+      <OnboardingTutorialModal
+        open={onboardingOpen}
+        serverUrl={serverUrl}
+        userId={session?.user.id || null}
+        token={session?.token || null}
+        initialPhone={waTargetPhone}
+        onPhoneSaved={handleSaveQuickWaPhone}
+        onFinish={handleFinishOnboarding}
+        onClose={() => {
+          setOnboardingDone(true);
+          setKv('onboardingDone', true);
+          setOnboardingOpen(false);
+        }}
       />
 
       <UpdateModal
