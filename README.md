@@ -5,7 +5,7 @@ Jilid adalah ruang kerja catatan, wiki, dan basis data bebas pakai untuk Browser
 ## Tautan Resmi
 
 - **Aplikasi Web / PWA:** https://jilid-workspace.vercel.app
-- **Situs Promosi & Unduhan:** akan diperbarui setelah deploy Vercel proyek `jilid-site`
+- **Situs Promosi & Unduhan:** https://jilid-site.vercel.app
 - **Halaman Rilis GitHub:** https://github.com/Andrenzz/jilid-workspace/releases
 - **Unduh Langsung Android APK:** https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk
 - **Unduh Langsung Windows Installer (.exe):** https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe

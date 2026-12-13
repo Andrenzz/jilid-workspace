@@ -56,8 +56,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK=$(ls android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1)
-          [ -z "$APK" ] && APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)
+          APK=$(find android/app/build/outputs/apk -type f -name "*-release.apk" | head -n1)
+          [ -z "$APK" ] && APK=$(find android/app/build/outputs/apk -type f -name "*.apk" | head -n1)
+          test -n "$APK"
           cp "$APK" Jilid-Android.apk
           TAG="v$(node -p "require('./package.json').version")"
           gh release create "$TAG" --title "Jilid $TAG" --notes "Rilis otomatis dari GitHub Actions. Unduh APK untuk Android atau installer untuk Windows." --latest || true
