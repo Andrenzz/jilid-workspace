@@ -6,6 +6,15 @@ import {
   CLIENT_BUILD_NUMBER,
   hasNewerUpdate,
 } from '../lib/appVersion';
+import {
+  getInstalledNativeInfo,
+  isAndroidNativeUpdaterAvailable,
+  isElectronNativeUpdaterAvailable,
+  needsNativeBinaryUpdate,
+  startNativeInAppUpdate,
+  type InstalledNativeInfo,
+  type UpdateDownloadProgress,
+} from '../lib/nativeUpdater';
 import { fetchAppVersion } from '../lib/syncClient';
 import { useModalFocusTrap } from '../lib/useModalFocusTrap';
 import type { AppVersionInfo } from '../types/workspace';
@@ -17,10 +26,22 @@ interface UpdateModalProps {
   serverUrl: string;
 }
 
+function formatMb(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1);
+}
+
 export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverUrl }) => {
   const [remoteInfo, setRemoteInfo] = useState<AppVersionInfo | null>(null);
   const [hasWaitingSw, setHasWaitingSw] = useState(false);
+  const [installedNative, setInstalledNative] = useState<InstalledNativeInfo>({
+    platform: 'web',
+    versionName: CLIENT_APP_VERSION,
+    versionCode: CLIENT_BUILD_NUMBER,
+    canInstall: true,
+  });
   const [checking, setChecking] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [progress, setProgress] = useState<UpdateDownloadProgress | null>(null);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -33,13 +54,23 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
     setErrorMsg('');
     setStatusMsg('');
     try {
-      const [info, swState] = await Promise.all([
+      const [info, swState, nativeInfo] = await Promise.all([
         fetchAppVersion(serverUrl),
         checkForSwUpdate(),
+        getInstalledNativeInfo(),
       ]);
       setRemoteInfo(info);
       setHasWaitingSw(swState.hasWaitingSw);
-      if (hasNewerUpdate(info) || swState.hasWaitingSw) {
+      setInstalledNative(nativeInfo);
+
+      const webUpdate = hasNewerUpdate(info) || swState.hasWaitingSw;
+      const nativeUpdate = needsNativeBinaryUpdate(info, nativeInfo);
+
+      if (nativeUpdate) {
+        setStatusMsg(
+          `Pembaruan aplikasi ${nativeInfo.platform === 'android' ? 'Android APK' : 'Windows Desktop'} v${info.version} tersedia. Unduh dan pasang langsung dari dalam aplikasi tanpa hapus data.`
+        );
+      } else if (webUpdate) {
         setStatusMsg(
           `Pembaruan versi ${info.version} (build ${info.buildNumber}) tersedia. Klik Perbarui Sekarang untuk menerapkannya tanpa menghapus data.`
         );
@@ -55,13 +86,46 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
 
   useEffect(() => {
     if (!open) return;
+    setProgress(null);
     runCheck();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, serverUrl]);
 
   if (!open) return null;
 
-  const isUpdateAvailable = hasNewerUpdate(remoteInfo) || hasWaitingSw;
+  const isWebUpdateAvailable = hasNewerUpdate(remoteInfo) || hasWaitingSw;
+  const isNativeUpdateAvailable = needsNativeBinaryUpdate(remoteInfo, installedNative);
+  const canAndroidNative = isAndroidNativeUpdaterAvailable() && Boolean(remoteInfo?.apkUrl);
+  const canElectronNative = isElectronNativeUpdaterAvailable() && Boolean(remoteInfo?.desktopUrl);
+
+  const handleNativeInstall = async () => {
+    if (!remoteInfo) return;
+    setDownloading(true);
+    setErrorMsg('');
+    setProgress({ percent: 0, downloadedBytes: 0, totalBytes: 0 });
+    setStatusMsg('Mengunduh berkas pembaruan di dalam aplikasi...');
+    try {
+      const res = await startNativeInAppUpdate(remoteInfo, (p) => {
+        setProgress(p);
+      });
+      if (res.status === 'permission_required') {
+        setStatusMsg(
+          res.message ||
+            'Aktifkan izin pemasangan aplikasi lalu ketuk Unduh & Pasang lagi.'
+        );
+      } else {
+        setStatusMsg(
+          installedNative.platform === 'android'
+            ? 'Unduhan selesai. Ketuk Perbarui pada jendela sistem Android tanpa menghapus aplikasi.'
+            : 'Installer pembaruan dijalankan dan aplikasi akan menutup otomatis untuk menyelesaikan instalasi.'
+        );
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengunduh pembaruan aplikasi.');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <div
@@ -82,8 +146,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
           <div>
             <h2 id="update-modal-title">Pembaruan Langsung Aplikasi</h2>
             <p className="modal-sub">
-              Perbarui versi web, aplikasi Desktop, dan APK Android langsung tanpa menghapus data
-              lokal.
+              Perbarui versi web secara otomatis (OTA), atau unduh dan pasang pembaruan APK
+              Android serta Windows Desktop langsung dari dalam aplikasi.
             </p>
           </div>
           <button
@@ -102,6 +166,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
             <strong>
               Versi terpasang: v{CLIENT_APP_VERSION} (build {CLIENT_BUILD_NUMBER})
             </strong>
+            {installedNative.platform !== 'web' && (
+              <span className="account-sub">
+                Runtime {installedNative.platform === 'android' ? 'Android APK' : 'Windows Desktop'}:
+                {' '}v{installedNative.versionName}
+                {installedNative.versionCode > 0 ? ` (build ${installedNative.versionCode})` : ''}
+              </span>
+            )}
             {remoteInfo ? (
               <>
                 <span className="account-sub">
@@ -114,6 +185,45 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
               <span className="account-sub">Menunggu informasi versi dari server...</span>
             )}
           </div>
+
+          {progress && (
+            <div className="account-box">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
+                <strong>Mengunduh pembaruan...</strong>
+                <span>
+                  {progress.percent}%
+                  {progress.totalBytes > 0
+                    ? ` (${formatMb(progress.downloadedBytes)} / ${formatMb(progress.totalBytes)} MB)`
+                    : progress.downloadedBytes > 0
+                    ? ` (${formatMb(progress.downloadedBytes)} MB)`
+                    : ''}
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress.percent}
+                style={{
+                  width: '100%',
+                  height: 8,
+                  borderRadius: 999,
+                  backgroundColor: 'var(--border)',
+                  overflow: 'hidden',
+                  marginTop: 6,
+                }}
+              >
+                <div
+                  style={{
+                    width: `${progress.percent}%`,
+                    height: '100%',
+                    backgroundColor: 'var(--accent)',
+                    transition: 'width 160ms ease',
+                  }}
+                />
+              </div>
+            </div>
+          )}
 
           {statusMsg && (
             <div role="status" className="alert-box alert-box--ok">
@@ -128,21 +238,44 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
           )}
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {canAndroidNative && (
+              <button
+                type="button"
+                className={`btn ${isNativeUpdateAvailable ? 'btn-primary' : ''}`}
+                disabled={downloading}
+                onClick={handleNativeInstall}
+              >
+                {downloading ? 'Mengunduh APK...' : 'Unduh & Pasang APK Otomatis'}
+              </button>
+            )}
+
+            {canElectronNative && (
+              <button
+                type="button"
+                className={`btn ${isNativeUpdateAvailable ? 'btn-primary' : ''}`}
+                disabled={downloading}
+                onClick={handleNativeInstall}
+              >
+                {downloading ? 'Mengunduh Installer...' : 'Unduh & Pasang Update Windows'}
+              </button>
+            )}
+
             <button
               type="button"
-              className="btn btn-primary"
+              className={`btn ${!isNativeUpdateAvailable ? 'btn-primary' : ''}`}
+              disabled={downloading}
               onClick={() => applySwUpdateAndReload()}
             >
-              {isUpdateAvailable
-                ? 'Perbarui Sekarang (Tanpa Hapus Aplikasi)'
+              {isWebUpdateAvailable
+                ? 'Perbarui Sekarang (OTA Web)'
                 : 'Muat Ulang Cache Terbaru'}
             </button>
 
-            <button type="button" className="btn" disabled={checking} onClick={runCheck}>
+            <button type="button" className="btn" disabled={checking || downloading} onClick={runCheck}>
               {checking ? 'Memeriksa...' : 'Cek Pembaruan Sekarang'}
             </button>
 
-            {remoteInfo?.apkUrl && (
+            {remoteInfo?.apkUrl && !canAndroidNative && (
               <a
                 href={remoteInfo.apkUrl}
                 target="_blank"
@@ -153,7 +286,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
               </a>
             )}
 
-            {remoteInfo?.desktopUrl && (
+            {remoteInfo?.desktopUrl && !canElectronNative && (
               <a
                 href={remoteInfo.desktopUrl}
                 target="_blank"

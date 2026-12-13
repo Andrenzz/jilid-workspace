@@ -36,13 +36,13 @@ jobs:
           JILID_LIVE_URL: ${{ vars.JILID_LIVE_URL }}
       - name: Build APK
         env:
-          JILID_VERSION_CODE: ${{ github.run_number }}
-          JILID_VERSION_NAME: 1.5.${{ github.run_number }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          export JILID_VERSION_CODE=$(node -p "require('./public/version.json').nativeApkBuild || require('./public/version.json').buildNumber")
+          export JILID_VERSION_NAME=$(node -p "require('./public/version.json').version")
           cd android
           chmod +x gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then

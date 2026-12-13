@@ -27,6 +27,10 @@ import {
   checkForSwUpdate,
   hasNewerUpdate,
 } from './lib/appVersion';
+import {
+  getInstalledNativeInfo,
+  needsNativeBinaryUpdate,
+} from './lib/nativeUpdater';
 import { decryptSheetPayload, encryptSheetPayload } from './lib/cryptoLock';
 import {
   deleteSheetRecord,
@@ -94,6 +98,7 @@ import { instantiateTemplate, type WorkspaceTemplate } from './lib/templates';
 import type {
   AuthSession,
   AuthUser,
+  AppVersionInfo,
   Block,
   BlockType,
   DbColumn,
@@ -154,6 +159,8 @@ export const App: React.FC = () => {
     waText: string;
   } | null>(null);
   const [hasAppUpdate, setHasAppUpdate] = useState(false);
+  const [needsNativeUpdate, setNeedsNativeUpdate] = useState(false);
+  const [latestRemoteVer, setLatestRemoteVer] = useState<AppVersionInfo | null>(null);
   const [dismissedUpdateBanner, setDismissedUpdateBanner] = useState(false);
 
   const [serverUrl, setServerUrl] = useState<string>(() => getDefaultServerUrl());
@@ -347,14 +354,7 @@ export const App: React.FC = () => {
           setSyncStatus('local');
         }
 
-        Promise.all([
-          fetchAppVersion(resolvedUrl).catch(() => null),
-          checkForSwUpdate(),
-        ]).then(([remoteVer, swState]) => {
-          if (!cancelled && (hasNewerUpdate(remoteVer) || swState.hasWaitingSw)) {
-            setHasAppUpdate(true);
-          }
-        });
+        checkAllUpdatesRef.current(false);
       } catch (err) {
         if (!cancelled) {
           setLoadError(
@@ -394,21 +394,87 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
   }, []);
 
-  // Periodic app update check (Web auto-updates, APK/Desktop prompts 1-click refresh/download).
-  useEffect(() => {
-    const checkUpdates = () => {
-      Promise.all([
-        fetchAppVersion(serverUrlRef.current).catch(() => null),
-        checkForSwUpdate(),
-      ]).then(([remoteVer, swState]) => {
-        if (hasNewerUpdate(remoteVer) || swState.hasWaitingSw) {
+  const checkAllUpdates = useCallback(
+    async (autoApplyOta: boolean) => {
+      try {
+        const [remoteVer, swState, installedNative] = await Promise.all([
+          fetchAppVersion(serverUrlRef.current).catch(() => null),
+          checkForSwUpdate(),
+          getInstalledNativeInfo(),
+        ]);
+
+        setLatestRemoteVer(remoteVer);
+        const nativeUpdate = needsNativeBinaryUpdate(remoteVer, installedNative);
+        setNeedsNativeUpdate(nativeUpdate);
+
+        const webOtaAvailable = hasNewerUpdate(remoteVer) || swState.hasWaitingSw;
+        if (webOtaAvailable) {
           setHasAppUpdate(true);
+          const otaKey = String(remoteVer?.buildNumber || 'sw');
+          const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+          const isTyping = Boolean(
+            activeEl &&
+              (activeEl.tagName === 'INPUT' ||
+                activeEl.tagName === 'TEXTAREA' ||
+                (activeEl as HTMLElement).isContentEditable)
+          );
+          const alreadyApplied =
+            typeof sessionStorage !== 'undefined' &&
+            sessionStorage.getItem('jilid_ota_applied') === otaKey;
+
+          if (autoApplyOta && !isTyping && !alreadyApplied) {
+            if (typeof sessionStorage !== 'undefined') {
+              sessionStorage.setItem('jilid_ota_applied', otaKey);
+            }
+            announce(
+              `Pembaruan v${remoteVer?.version || ''} diterapkan otomatis...`
+            );
+            window.setTimeout(() => {
+              applySwUpdateAndReload();
+            }, 1200);
+          }
+        } else if (nativeUpdate) {
+          setHasAppUpdate(true);
+          setDismissedUpdateBanner(false);
         }
-      });
+      } catch {
+        // Ignore transient update check failures offline.
+      }
+    },
+    [announce]
+  );
+
+  const checkAllUpdatesRef = useRef(checkAllUpdates);
+  checkAllUpdatesRef.current = checkAllUpdates;
+
+  // Periodic + focus/foreground Auto-OTA and Native Update check.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      checkAllUpdates(true);
+    }, 5 * 60 * 1000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkAllUpdates(true);
+      }
     };
-    const timer = window.setInterval(checkUpdates, 5 * 60 * 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    let capStatePromise: Promise<{ remove: () => Promise<void> }> | null = null;
+    if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('App')) {
+      capStatePromise = CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) checkAllUpdates(true);
+      });
+    }
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (capStatePromise) {
+        capStatePromise.then((h) => h.remove()).catch(() => {});
+      }
+    };
+  }, [checkAllUpdates]);
 
   // Keep Supabase auth state synchronized across OAuth redirects and token refreshes.
   useEffect(() => {
@@ -1647,14 +1713,24 @@ export const App: React.FC = () => {
           <div className={`folio-container ${isWideCanvas ? 'is-wide' : ''}`}>
             {hasAppUpdate && !dismissedUpdateBanner && (
               <div className="update-banner" role="region" aria-label="Pembaruan tersedia">
-                <span>Pembaruan aplikasi Jilid tersedia tanpa perlu menghapus data.</span>
+                <span>
+                  {needsNativeUpdate && latestRemoteVer
+                    ? `Pembaruan aplikasi v${latestRemoteVer.version} siap diunduh dan dipasang langsung dari dalam aplikasi.`
+                    : 'Pembaruan aplikasi Jilid tersedia tanpa perlu menghapus data.'}
+                </span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn btn-sm btn-primary"
-                    onClick={() => applySwUpdateAndReload()}
+                    onClick={() => {
+                      if (needsNativeUpdate) {
+                        setUpdateModalOpen(true);
+                      } else {
+                        applySwUpdateAndReload();
+                      }
+                    }}
                   >
-                    Perbarui Sekarang
+                    {needsNativeUpdate ? 'Perbarui Aplikasi Otomatis' : 'Perbarui Sekarang'}
                   </button>
                   <button
                     type="button"

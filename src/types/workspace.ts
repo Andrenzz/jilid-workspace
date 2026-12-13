@@ -158,6 +158,7 @@ export interface WaSettings {
 export interface AppVersionInfo {
   version: string;
   buildNumber: number;
+  nativeApkBuild?: number;
   releaseDate: string;
   changelog: string;
   apkUrl: string;

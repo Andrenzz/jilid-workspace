@@ -1,7 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { Readable } = require('node:stream');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 
 let serverControl = null;
 
@@ -81,6 +82,73 @@ async function createWindow() {
     await win.loadURL(fallbackUrl);
   }
 }
+
+ipcMain.handle('jilid:get-app-version', () => app.getVersion());
+
+ipcMain.handle('jilid:download-install-update', async (event, downloadUrl) => {
+  if (
+    typeof downloadUrl !== 'string' ||
+    !downloadUrl.startsWith('https://github.com/Andrenzz/jilid-workspace/')
+  ) {
+    throw new Error('URL pembaruan Windows tidak diizinkan.');
+  }
+
+  const res = await fetch(downloadUrl, {
+    redirect: 'follow',
+    headers: { 'User-Agent': 'Jilid-Desktop-Updater' },
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`Gagal mengunduh installer Windows (HTTP ${res.status}).`);
+  }
+
+  const totalBytes = Number(res.headers.get('content-length') || '0');
+  const installerPath = path.join(app.getPath('temp'), 'Jilid-Update-Setup.exe');
+  if (fs.existsSync(installerPath)) {
+    fs.unlinkSync(installerPath);
+  }
+
+  const fileStream = fs.createWriteStream(installerPath);
+  const nodeStream = Readable.fromWeb(res.body);
+  let downloadedBytes = 0;
+  let lastPercent = -5;
+
+  await new Promise((resolve, reject) => {
+    nodeStream.on('data', (chunk) => {
+      downloadedBytes += chunk.length;
+      const percent =
+        totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes * 100) / totalBytes)) : 0;
+      if (percent - lastPercent >= 2 || totalBytes === 0) {
+        lastPercent = percent;
+        event.sender.send('jilid:update-progress', {
+          percent,
+          downloadedBytes,
+          totalBytes,
+        });
+      }
+    });
+    nodeStream.on('error', reject);
+    fileStream.on('error', reject);
+    fileStream.on('finish', resolve);
+    nodeStream.pipe(fileStream);
+  });
+
+  event.sender.send('jilid:update-progress', {
+    percent: 100,
+    downloadedBytes,
+    totalBytes: totalBytes > 0 ? totalBytes : downloadedBytes,
+  });
+
+  const openErr = await shell.openPath(installerPath);
+  if (openErr) {
+    throw new Error('Gagal menjalankan installer pembaruan: ' + openErr);
+  }
+
+  setTimeout(() => {
+    app.quit();
+  }, 900);
+
+  return { status: 'installing' };
+});
 
 app.whenReady().then(createWindow);
 
