@@ -1,6 +1,10 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const liveUrl = process.env.JILID_LIVE_URL?.trim();
+const envLiveUrl = process.env.JILID_LIVE_URL?.trim();
+const liveUrl =
+  envLiveUrl === 'offline'
+    ? ''
+    : envLiveUrl || 'https://jilid-workspace.vercel.app';
 
 const config: CapacitorConfig = {
   appId: 'app.jilid.workspace',

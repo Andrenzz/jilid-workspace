@@ -30,23 +30,20 @@ jobs:
           npx cap sync android
         env:
           JILID_LIVE_URL: ${{ vars.JILID_LIVE_URL }}
-      - name: Decode optional release keystore for in-place upgrades
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-        run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
       - name: Build APK
         env:
           JILID_VERSION_CODE: ${{ github.run_number }}
           JILID_VERSION_NAME: 1.3.${{ github.run_number }}
-          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
-            ./gradlew assembleRelease
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            ANDROID_KEYSTORE_PATH="release.keystore" ./gradlew assembleRelease
           else
             ./gradlew assembleDebug
           fi
