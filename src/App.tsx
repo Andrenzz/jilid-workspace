@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { AuthGateView } from './components/AuthGateView';
 import { BinderSidebar } from './components/BinderSidebar';
 import { BlockEditor } from './components/BlockEditor';
@@ -55,6 +57,7 @@ import {
   sbDeleteReminder,
   sbGetSession,
   sbGetWaSettings,
+  sbHandleNativeAuthCallbackUrl,
   sbInvokeWhatsappDispatch,
   sbListReminders,
   sbLogin,
@@ -1388,6 +1391,51 @@ export const App: React.FC = () => {
     }
     announce(msg);
   };
+
+  const completeSessionLoginRef = useRef(completeSessionLogin);
+  completeSessionLoginRef.current = completeSessionLogin;
+
+  useEffect(() => {
+    if (!isSupabaseEnabled() || !Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('App')) {
+      return;
+    }
+
+    let disposed = false;
+    const handleDeepLink = async (url: string) => {
+      if (disposed || !url || !url.startsWith('app.jilid.workspace://auth-callback')) return;
+      try {
+        const sess = await sbHandleNativeAuthCallbackUrl(url);
+        if (sess && !disposed) {
+          await completeSessionLoginRef.current(
+            sess,
+            serverUrlRef.current,
+            `Masuk sebagai ${sess.user.name}.`
+          );
+        }
+      } catch (err) {
+        if (!disposed) {
+          announce(
+            err instanceof Error ? err.message : 'Gagal menyelesaikan login Google di aplikasi.'
+          );
+        }
+      }
+    };
+
+    const listenerPromise = CapApp.addListener('appUrlOpen', ({ url }) => {
+      handleDeepLink(url);
+    });
+
+    CapApp.getLaunchUrl()
+      .then((res) => {
+        if (res?.url) handleDeepLink(res.url);
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      listenerPromise.then((handle) => handle.remove()).catch(() => {});
+    };
+  }, [announce]);
 
   const handleLogin = async (email: string, password: string) => {
     const url = serverUrlRef.current;

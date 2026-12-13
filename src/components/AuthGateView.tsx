@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { isSupabaseEnabled, sbFetchAuthProviders, sbLoginGoogle } from '../lib/supabaseClient';
+import {
+  isSupabaseEnabled,
+  sbFetchAuthProviders,
+  sbLoginGoogle,
+  sbSendEmailMagicLink,
+} from '../lib/supabaseClient';
 import { fetchAuthConfig } from '../lib/syncClient';
 import { TEMPLATES } from '../lib/templates';
 import type { AuthConfigInfo, ThemeMode } from '../types/workspace';
@@ -32,6 +37,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [okMsg, setOkMsg] = useState('');
+  const [showMagicLink, setShowMagicLink] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -64,9 +70,30 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
         await onRegister(name.trim() || 'Pengguna Jilid', email.trim(), password);
       }
     } catch (err) {
+      const coded = (err as { code?: string })?.code;
+      if (coded === 'google_no_password') {
+        setShowMagicLink(true);
+      }
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal memproses akun. Periksa data lalu coba lagi.'
       );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSendMagicLink = async () => {
+    setErrorMsg('');
+    setOkMsg('');
+    setBusy(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      await sbSendEmailMagicLink(cleanEmail);
+      setOkMsg(
+        `Tautan masuk dikirim ke ${cleanEmail}. Buka email Anda lalu ketuk tautannya untuk langsung masuk ke akun yang sama.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim tautan masuk ke email.');
     } finally {
       setBusy(false);
     }
@@ -218,6 +245,17 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                 ? 'Masuk & Buka Beranda'
                 : 'Daftar Akun & Buka Beranda'}
             </button>
+
+            {cloudMode && (showMagicLink || authTab === 'login') && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={busy}
+                onClick={handleSendMagicLink}
+              >
+                Kirim Tautan Masuk ke Email (Tanpa Kata Sandi)
+              </button>
+            )}
           </form>
 
           <div className="auth-divider">
@@ -236,6 +274,11 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
               {!googleReady ? ' (Butuh Aktifkan Provider)' : ''}
             </span>
           </button>
+
+          <p className="account-sub" style={{ margin: 0, textAlign: 'center' }}>
+            Masuk lewat Google atau mengetik Email yang sama otomatis terhubung ke satu akun dan
+            catatan yang sama.
+          </p>
 
           {!googleReady && (
             <p className="account-sub" style={{ margin: 0, textAlign: 'center' }}>

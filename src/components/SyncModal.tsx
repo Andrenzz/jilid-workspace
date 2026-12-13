@@ -4,6 +4,7 @@ import {
   sbChangePassword,
   sbFetchAuthProviders,
   sbLoginGoogle,
+  sbSendEmailMagicLink,
   sbUpdateProfile,
 } from '../lib/supabaseClient';
 import {
@@ -98,6 +99,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [okMsg, setOkMsg] = useState('');
+  const [showMagicLink, setShowMagicLink] = useState(false);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -218,7 +220,27 @@ export const SyncModal: React.FC<SyncModalProps> = ({
       }
       setPassword('');
     } catch (err) {
+      if ((err as { code?: string })?.code === 'google_no_password') {
+        setShowMagicLink(true);
+      }
       setErrorMsg(err instanceof Error ? err.message : 'Autentikasi gagal.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMagicLinkClick = async () => {
+    setErrorMsg('');
+    setOkMsg('');
+    setBusy(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      await sbSendEmailMagicLink(cleanEmail);
+      setOkMsg(
+        `Tautan masuk dikirim ke ${cleanEmail}. Buka email Anda lalu ketuk tautannya untuk langsung masuk ke akun yang sama.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim tautan masuk ke email.');
     } finally {
       setBusy(false);
     }
@@ -387,6 +409,15 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                   </span>
 
                   <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                    {cloudMode && user.authProvider === 'google' && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setAccountTab('profile')}
+                      >
+                        Atur Kata Sandi Email
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -494,6 +525,14 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                       }
                     }}
                   >
+                    {cloudMode && (
+                      <div className="account-box" style={{ marginBottom: 4 }}>
+                        <span className="account-sub">
+                          Tambahkan kata sandi untuk {user.email} agar Anda juga bisa masuk dengan
+                          mengetik email dan kata sandi di HP atau Laptop dengan data yang sama.
+                        </span>
+                      </div>
+                    )}
                     {!cloudMode && user.authProvider !== 'google' && (
                       <div className="field-group">
                         <label htmlFor="current-pass-input">Kata Sandi Saat Ini</label>
@@ -661,6 +700,12 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                 />
               </div>
 
+              {okMsg && (
+                <div role="status" className="alert-box alert-box--ok">
+                  {okMsg}
+                </div>
+              )}
+
               {errorMsg && (
                 <div role="alert" className="alert-box alert-box--err">
                   {errorMsg}
@@ -674,6 +719,17 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                   ? 'Masuk dan Sinkronkan'
                   : 'Buat Akun dan Sinkronkan'}
               </button>
+
+              {cloudMode && (showMagicLink || authTab === 'login') && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy}
+                  onClick={handleMagicLinkClick}
+                >
+                  Kirim Tautan Masuk ke Email (Tanpa Kata Sandi)
+                </button>
+              )}
 
               <div className="google-auth-divider">
                 <span>atau gunakan akun Google</span>
@@ -695,6 +751,11 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                   </span>
                 </button>
               )}
+
+              <p className="account-sub" style={{ margin: 0, textAlign: 'center' }}>
+                Masuk lewat Google atau mengetik Email yang sama tetap terhubung ke satu akun yang
+                sama.
+              </p>
 
               {googleNotice && (
                 <div role="status" className="alert-box alert-box--err">

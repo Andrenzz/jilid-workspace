@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   AuthSession,
@@ -16,6 +18,26 @@ let clientInstance: SupabaseClient | null = null;
 
 export function isSupabaseEnabled(): boolean {
   return Boolean(SUPABASE_URL && SUPABASE_KEY);
+}
+
+export function isNativeApkWithOAuthBridge(): boolean {
+  return (
+    Capacitor.isNativePlatform() &&
+    Capacitor.isPluginAvailable('App') &&
+    Capacitor.isPluginAvailable('Browser')
+  );
+}
+
+export interface EmailAuthState {
+  exists: boolean;
+  hasPassword: boolean;
+  hasGoogle: boolean;
+}
+
+function makeCodedError(message: string, code?: string): Error & { code?: string } {
+  const err = new Error(message) as Error & { code?: string };
+  if (code) err.code = code;
+  return err;
 }
 
 export function getSupabase(): SupabaseClient {
@@ -133,9 +155,16 @@ export async function sbRegister(
       password,
     }),
   });
-  const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  const payload = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    code?: string;
+    error?: string;
+  };
   if (!res.ok || payload.ok === false) {
-    throw new Error(translateAuthError(payload.error || 'Gagal membuat akun baru.'));
+    throw makeCodedError(
+      translateAuthError(payload.error || 'Gagal membuat akun baru.'),
+      payload.code
+    );
   }
 
   const session = await sbLogin(normalizedEmail, password);
@@ -145,13 +174,86 @@ export async function sbRegister(
   };
 }
 
+export async function sbCheckEmailState(email: string): Promise<EmailAuthState> {
+  if (!isSupabaseEnabled()) {
+    return { exists: false, hasPassword: false, hasGoogle: false };
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/auth-register`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+    },
+    body: JSON.stringify({
+      action: 'check_email',
+      email: normalizedEmail,
+    }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    exists?: boolean;
+    has_password?: boolean;
+    has_google?: boolean;
+  };
+  if (!res.ok || payload.ok === false) {
+    return { exists: false, hasPassword: false, hasGoogle: false };
+  }
+  return {
+    exists: Boolean(payload.exists),
+    hasPassword: Boolean(payload.has_password),
+    hasGoogle: Boolean(payload.has_google),
+  };
+}
+
+export async function sbSendEmailMagicLink(email: string): Promise<void> {
+  if (!isSupabaseEnabled()) {
+    throw new Error('Konfigurasi Supabase belum tersedia pada build ini.');
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error('Masukkan alamat email yang valid terlebih dahulu.');
+  }
+  const sb = getSupabase();
+  const redirectTo = isNativeApkWithOAuthBridge()
+    ? 'https://jilid-workspace.vercel.app/?apk_callback=1'
+    : window.location.origin;
+  const { error } = await sb.auth.signInWithOtp({
+    email: normalizedEmail,
+    options: {
+      shouldCreateUser: false,
+      emailRedirectTo: redirectTo,
+    },
+  });
+  if (error) {
+    if (/signups not allowed|user not found/i.test(error.message)) {
+      throw new Error('Email ini belum terdaftar. Gunakan tab Daftar Akun Baru.');
+    }
+    if (/rate limit|too many|security purposes/i.test(error.message)) {
+      throw new Error('Tunggu sebentar sebelum meminta tautan masuk berikutnya.');
+    }
+    throw new Error(translateAuthError(error.message));
+  }
+}
+
 export async function sbLogin(email: string, password: string): Promise<AuthSession> {
   const sb = getSupabase();
+  const normalizedEmail = email.trim().toLowerCase();
   const { data, error } = await sb.auth.signInWithPassword({
-    email: email.trim().toLowerCase(),
+    email: normalizedEmail,
     password,
   });
   if (error || !data.session || !data.user) {
+    if (!error || /invalid login credentials/i.test(error.message)) {
+      const state = await sbCheckEmailState(normalizedEmail).catch(() => null);
+      if (state?.exists && state.hasGoogle && !state.hasPassword) {
+        throw makeCodedError(
+          'Email ini terdaftar lewat Google dan belum memiliki kata sandi email. Gunakan Masuk lewat Google, kirim Tautan Masuk ke Email, atau tambahkan kata sandi di menu Sinkron -> Profil & Sandi (tetap terhubung satu akun).',
+          'google_no_password'
+        );
+      }
+    }
     throw new Error(translateAuthError(error?.message || 'Email atau kata sandi salah.'));
   }
   return { token: data.session.access_token, user: mapSbUser(data.user) };
@@ -165,6 +267,26 @@ export async function sbLoginGoogle(): Promise<void> {
     );
   }
   const sb = getSupabase();
+  if (Capacitor.isNativePlatform()) {
+    if (!isNativeApkWithOAuthBridge()) {
+      throw new Error(
+        'Aplikasi Android Anda masih versi lama. Perbarui APK ke v1.5.3 lewat menu Pembaruan Aplikasi / jilid-site.vercel.app agar login Google otomatis kembali ke aplikasi, atau masuk memakai Email Google Anda + Kata Sandi / Tautan Email di atas.'
+      );
+    }
+    const { data, error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: 'https://jilid-workspace.vercel.app/?apk_callback=1',
+        skipBrowserRedirect: true,
+      },
+    });
+    if (error || !data?.url) {
+      throw new Error(translateAuthError(error?.message || 'Gagal membuka login Google.'));
+    }
+    await Browser.open({ url: data.url, presentationStyle: 'popover' });
+    return;
+  }
+
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -172,6 +294,47 @@ export async function sbLoginGoogle(): Promise<void> {
     },
   });
   if (error) throw new Error(translateAuthError(error.message));
+}
+
+export async function sbHandleNativeAuthCallbackUrl(rawUrl: string): Promise<AuthSession | null> {
+  await Browser.close().catch(() => {});
+  const hashIdx = rawUrl.indexOf('#');
+  const beforeHash = hashIdx >= 0 ? rawUrl.slice(0, hashIdx) : rawUrl;
+  const hashPart = hashIdx >= 0 ? rawUrl.slice(hashIdx + 1) : '';
+  const queryIdx = beforeHash.indexOf('?');
+  const queryPart = queryIdx >= 0 ? beforeHash.slice(queryIdx + 1) : '';
+
+  const queryParams = new URLSearchParams(queryPart);
+  const hashParams = new URLSearchParams(hashPart);
+
+  const errDesc =
+    queryParams.get('error_description') ||
+    hashParams.get('error_description') ||
+    queryParams.get('error') ||
+    hashParams.get('error');
+  if (errDesc) {
+    throw new Error(translateAuthError(errDesc));
+  }
+
+  const sb = getSupabase();
+  const code = queryParams.get('code');
+  const accessToken = hashParams.get('access_token') || queryParams.get('access_token');
+  const refreshToken = hashParams.get('refresh_token') || queryParams.get('refresh_token');
+
+  if (code) {
+    const { error } = await sb.auth.exchangeCodeForSession(code);
+    if (error) throw new Error(translateAuthError(error.message));
+  } else if (accessToken && refreshToken) {
+    const { error } = await sb.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+    if (error) throw new Error(translateAuthError(error.message));
+  } else {
+    return null;
+  }
+
+  return sbGetSession();
 }
 
 export async function sbLogout(): Promise<void> {
@@ -192,7 +355,11 @@ export async function sbChangePassword(newPassword: string): Promise<AuthUser> {
   const sb = getSupabase();
   const { data, error } = await sb.auth.updateUser({ password: newPassword });
   if (error || !data.user) throw new Error(error?.message || 'Gagal mengubah kata sandi.');
-  return mapSbUser(data.user);
+  const mapped = mapSbUser(data.user);
+  return {
+    ...mapped,
+    authProvider: mapped.authProvider === 'google' ? 'both' : mapped.authProvider,
+  };
 }
 
 export async function sbPullSheets(userId: string): Promise<Sheet[]> {

@@ -1,6 +1,6 @@
 {
   "name": "jilid-workspace",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "private": true,
   "description": "Jilid: aplikasi catatan, wiki, dan basis data bebas pakai untuk Browser, Laptop, dan Android APK dengan sinkronisasi internet.",
   "type": "module",
@@ -40,6 +40,8 @@
     }
   },
   "dependencies": {
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/browser": "^7.0.5",
     "@capacitor/core": "^7.4.3",
     "@supabase/supabase-js": "2.120.0",
     "react": "^19.1.0",
