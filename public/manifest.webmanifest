@@ -1,0 +1,18 @@
+{
+  "name": "Jilid - Ruang Kerja Catatan dan Basis Data",
+  "short_name": "Jilid",
+  "description": "Aplikasi catatan, wiki, dan basis data bebas pakai dengan sinkronisasi internet untuk HP, Laptop, dan Browser.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F1E9",
+  "theme_color": "#9E3B24",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

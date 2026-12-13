@@ -1,0 +1,161 @@
+import React from 'react';
+import { TEMPLATES } from '../lib/templates';
+import type { SyncStatus, ThemeMode } from '../types/workspace';
+import {
+  BellIcon,
+  InspectorIcon,
+  JilidMark,
+  MenuIcon,
+  SearchIcon,
+  SunMoonIcon,
+  SyncIcon,
+  TemplateIcon,
+  TimerIcon,
+} from './Icons';
+
+interface TopBarProps {
+  railOpen: boolean;
+  onToggleRail: () => void;
+  inspectorOpen: boolean;
+  onToggleInspector: () => void;
+  onOpenSearch: () => void;
+  onOpenTemplates: () => void;
+  onOpenReminders: () => void;
+  pendingReminderCount: number;
+  onOpenFocus: () => void;
+  onOpenSync: () => void;
+  syncStatus: SyncStatus;
+  pendingCount: number;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
+}
+
+function getSyncLabel(status: SyncStatus, pendingCount: number): string {
+  switch (status) {
+    case 'syncing':
+      return 'Menyinkronkan...';
+    case 'synced':
+      return 'Tersinkron';
+    case 'offline_pending':
+      return pendingCount > 0 ? `Tertunda (${pendingCount})` : 'Offline';
+    case 'error':
+      return 'Sinkron gagal';
+    default:
+      return 'Lokal';
+  }
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  railOpen,
+  onToggleRail,
+  inspectorOpen,
+  onToggleInspector,
+  onOpenSearch,
+  onOpenTemplates,
+  onOpenReminders,
+  pendingReminderCount,
+  onOpenFocus,
+  onOpenSync,
+  syncStatus,
+  pendingCount,
+  theme,
+  onToggleTheme,
+}) => {
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          onClick={onToggleRail}
+          aria-expanded={railOpen}
+          aria-controls="binder-sidebar"
+          aria-label={railOpen ? 'Tutup indeks lembar' : 'Buka indeks lembar'}
+          title={railOpen ? 'Tutup indeks lembar' : 'Buka indeks lembar'}
+        >
+          <MenuIcon />
+        </button>
+
+        <div className="brand-group">
+          <JilidMark size={24} />
+          <span className="brand-name">Jilid</span>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={onOpenSearch}
+          aria-label="Cari catatan dan basis data (Ctrl+K)"
+        >
+          <SearchIcon size={16} />
+          <span className="topbar-hide-mobile">Cari... (Ctrl+K)</span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-sm topbar-hide-mobile"
+          onClick={onOpenTemplates}
+          aria-label={`Buka galeri ${TEMPLATES.length} template`}
+        >
+          <TemplateIcon size={15} />
+          <span>Template ({TEMPLATES.length})</span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-sm topbar-hide-mobile"
+          onClick={onOpenReminders}
+          aria-label="Buka tugas dan pengingat WhatsApp"
+        >
+          <BellIcon size={15} />
+          <span>Pengingat{pendingReminderCount > 0 ? ` (${pendingReminderCount})` : ''}</span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-sm topbar-hide-mobile"
+          onClick={onOpenFocus}
+          aria-label="Buka timer fokus"
+        >
+          <TimerIcon size={15} />
+          <span>Fokus</span>
+        </button>
+      </div>
+
+      <div className="topbar-right">
+        <button
+          type="button"
+          className="sync-pill"
+          onClick={onOpenSync}
+          aria-label={`Status sinkronisasi: ${getSyncLabel(syncStatus, pendingCount)}`}
+        >
+          <span className={`sync-dot sync-dot--${syncStatus}`} aria-hidden="true" />
+          <SyncIcon size={15} />
+          <span>{getSyncLabel(syncStatus, pendingCount)}</span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon topbar-hide-mobile"
+          onClick={onToggleInspector}
+          aria-pressed={inspectorOpen}
+          aria-label={inspectorOpen ? 'Tutup panel informasi' : 'Buka panel informasi'}
+          title={inspectorOpen ? 'Tutup panel informasi' : 'Buka panel informasi'}
+        >
+          <InspectorIcon />
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          onClick={onToggleTheme}
+          aria-pressed={theme === 'dark'}
+          aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+          title={theme === 'dark' ? 'Mode terang' : 'Mode gelap'}
+        >
+          <SunMoonIcon dark={theme === 'dark'} />
+        </button>
+      </div>
+    </header>
+  );
+};

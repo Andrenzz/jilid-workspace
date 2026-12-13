@@ -1,0 +1,12 @@
+node_modules/
+dist/
+release/
+server/data/
+.env
+.env.local
+.vercel/
+android/.gradle/
+android/app/build/
+android/build/
+android/app/release.keystore
+*.log

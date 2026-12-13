@@ -1,0 +1,393 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type {
+  AuthSession,
+  AuthUser,
+  ReminderItem,
+  ReminderRepeat,
+  Sheet,
+  WaProvider,
+  WaSettings,
+} from '../types/workspace';
+
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+
+let clientInstance: SupabaseClient | null = null;
+
+export function isSupabaseEnabled(): boolean {
+  return Boolean(SUPABASE_URL && SUPABASE_KEY);
+}
+
+export function getSupabase(): SupabaseClient {
+  if (!isSupabaseEnabled()) {
+    throw new Error('Konfigurasi Supabase belum tersedia pada build ini.');
+  }
+  if (!clientInstance) {
+    clientInstance = createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
+  }
+  return clientInstance;
+}
+
+function mapSbUser(user: {
+  id: string;
+  email?: string;
+  created_at?: string;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+}): AuthUser {
+  const providerRaw = String(user.app_metadata?.provider || 'email');
+  const providers = Array.isArray(user.app_metadata?.providers)
+    ? (user.app_metadata?.providers as string[])
+    : [providerRaw];
+  const hasGoogle = providers.includes('google');
+  const hasEmail = providers.includes('email');
+
+  return {
+    id: user.id,
+    email: user.email || '',
+    name:
+      String(user.user_metadata?.full_name || user.user_metadata?.name || '').trim() ||
+      (user.email ? user.email.split('@')[0] : 'Pengguna Jilid'),
+    createdAt: user.created_at ? Date.parse(user.created_at) : Date.now(),
+    authProvider: hasGoogle && hasEmail ? 'both' : hasGoogle ? 'google' : 'local',
+    avatarUrl: String(user.user_metadata?.avatar_url || ''),
+  };
+}
+
+export async function sbGetSession(): Promise<AuthSession | null> {
+  if (!isSupabaseEnabled()) return null;
+  const sb = getSupabase();
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return null;
+  return {
+    token: data.session.access_token,
+    user: mapSbUser(data.session.user),
+  };
+}
+
+export async function sbRegister(
+  name: string,
+  email: string,
+  password: string
+): Promise<{ session: AuthSession | null; needsEmailConfirm: boolean }> {
+  const sb = getSupabase();
+  const { data, error } = await sb.auth.signUp({
+    email: email.trim().toLowerCase(),
+    password,
+    options: {
+      data: { full_name: name.trim() },
+      emailRedirectTo: window.location.origin,
+    },
+  });
+  if (error) throw new Error(error.message);
+  if (!data.session || !data.user) {
+    return { session: null, needsEmailConfirm: true };
+  }
+  return {
+    session: { token: data.session.access_token, user: mapSbUser(data.user) },
+    needsEmailConfirm: false,
+  };
+}
+
+export async function sbLogin(email: string, password: string): Promise<AuthSession> {
+  const sb = getSupabase();
+  const { data, error } = await sb.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password,
+  });
+  if (error || !data.session || !data.user) {
+    throw new Error(error?.message || 'Email atau kata sandi salah.');
+  }
+  return { token: data.session.access_token, user: mapSbUser(data.user) };
+}
+
+export async function sbLoginGoogle(): Promise<void> {
+  const sb = getSupabase();
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: window.location.origin,
+    },
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function sbLogout(): Promise<void> {
+  const sb = getSupabase();
+  await sb.auth.signOut();
+}
+
+export async function sbUpdateProfile(name: string): Promise<AuthUser> {
+  const sb = getSupabase();
+  const { data, error } = await sb.auth.updateUser({
+    data: { full_name: name.trim() },
+  });
+  if (error || !data.user) throw new Error(error?.message || 'Gagal memperbarui profil.');
+  return mapSbUser(data.user);
+}
+
+export async function sbChangePassword(newPassword: string): Promise<AuthUser> {
+  const sb = getSupabase();
+  const { data, error } = await sb.auth.updateUser({ password: newPassword });
+  if (error || !data.user) throw new Error(error?.message || 'Gagal mengubah kata sandi.');
+  return mapSbUser(data.user);
+}
+
+export async function sbPullSheets(userId: string): Promise<Sheet[]> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('sheets')
+    .select('payload_json')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data || []).map((row) => row.payload_json as Sheet);
+}
+
+export async function sbPushSheets(userId: string, sheets: Sheet[]): Promise<string[]> {
+  if (sheets.length === 0) return [];
+  const sb = getSupabase();
+  const rows = sheets.map((s) => ({
+    id: s.id,
+    user_id: userId,
+    parent_id: s.parentId,
+    title: s.title || 'Tanpa Judul',
+    kind: s.kind,
+    pinned: Boolean(s.pinned),
+    deleted_at: s.deletedAt,
+    payload_json: s,
+    updated_at: s.updatedAt,
+    server_updated_at: new Date().toISOString(),
+  }));
+
+  const { error } = await sb.from('sheets').upsert(rows, { onConflict: 'id' });
+  if (error) throw new Error(error.message);
+  return sheets.map((s) => s.id);
+}
+
+function mapSbReminderRow(row: Record<string, unknown>): ReminderItem {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    title: String(row.title || ''),
+    notes: String(row.notes || ''),
+    dueAt: Number(row.due_at),
+    repeatRule: (row.repeat_rule as ReminderRepeat) || 'none',
+    status: (row.status as ReminderItem['status']) || 'pending',
+    sendWhatsapp: Boolean(row.send_whatsapp),
+    waStatus: (row.wa_status as ReminderItem['waStatus']) || 'none',
+    waError: String(row.wa_error || ''),
+    notifiedAt: row.notified_at ? Number(row.notified_at) : null,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
+}
+
+export async function sbListReminders(userId: string): Promise<ReminderItem[]> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('reminders')
+    .select('*')
+    .eq('user_id', userId)
+    .order('due_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data || []).map((r) => mapSbReminderRow(r as Record<string, unknown>));
+}
+
+export async function sbCreateReminder(
+  userId: string,
+  item: ReminderItem
+): Promise<ReminderItem> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('reminders')
+    .insert({
+      id: item.id,
+      user_id: userId,
+      title: item.title,
+      notes: item.notes,
+      due_at: item.dueAt,
+      repeat_rule: item.repeatRule,
+      status: item.status,
+      send_whatsapp: item.sendWhatsapp,
+      wa_status: item.waStatus,
+      wa_error: item.waError,
+      notified_at: item.notifiedAt,
+      created_at: item.createdAt,
+      updated_at: item.updatedAt,
+    })
+    .select('*')
+    .single();
+  if (error || !data) throw new Error(error?.message || 'Gagal menyimpan pengingat.');
+  return mapSbReminderRow(data as Record<string, unknown>);
+}
+
+export async function sbUpdateReminder(
+  userId: string,
+  id: string,
+  patch: Partial<ReminderItem>
+): Promise<ReminderItem> {
+  const sb = getSupabase();
+  const updateBody: Record<string, unknown> = { updated_at: Date.now() };
+  if (patch.title !== undefined) updateBody.title = patch.title;
+  if (patch.notes !== undefined) updateBody.notes = patch.notes;
+  if (patch.dueAt !== undefined) updateBody.due_at = patch.dueAt;
+  if (patch.repeatRule !== undefined) updateBody.repeat_rule = patch.repeatRule;
+  if (patch.status !== undefined) updateBody.status = patch.status;
+  if (patch.sendWhatsapp !== undefined) updateBody.send_whatsapp = patch.sendWhatsapp;
+  if (patch.waStatus !== undefined) updateBody.wa_status = patch.waStatus;
+  if (patch.waError !== undefined) updateBody.wa_error = patch.waError;
+  if (patch.notifiedAt !== undefined) updateBody.notified_at = patch.notifiedAt;
+
+  const { data, error } = await sb
+    .from('reminders')
+    .update(updateBody)
+    .eq('id', id)
+    .eq('user_id', userId)
+    .select('*')
+    .single();
+  if (error || !data) throw new Error(error?.message || 'Gagal memperbarui pengingat.');
+  return mapSbReminderRow(data as Record<string, unknown>);
+}
+
+export async function sbDeleteReminder(userId: string, id: string): Promise<void> {
+  const sb = getSupabase();
+  const { error } = await sb.from('reminders').delete().eq('id', id).eq('user_id', userId);
+  if (error) throw new Error(error.message);
+}
+
+function maskToken(token: string): string {
+  if (!token) return '';
+  if (token.length <= 4) return '****';
+  return `****${token.slice(-4)}`;
+}
+
+export async function sbGetWaSettings(userId: string): Promise<WaSettings> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('wa_settings')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) {
+    return {
+      enabled: false,
+      provider: 'custom_webhook',
+      endpointUrl: '',
+      hasToken: false,
+      maskedToken: '',
+      targetPhone: '',
+      sessionName: 'default',
+      updatedAt: 0,
+    };
+  }
+  const rawToken = String(data.api_token || '');
+  return {
+    enabled: Boolean(data.enabled),
+    provider: (data.provider as WaProvider) || 'custom_webhook',
+    endpointUrl: String(data.endpoint_url || ''),
+    hasToken: Boolean(rawToken),
+    maskedToken: maskToken(rawToken),
+    targetPhone: String(data.target_phone || ''),
+    sessionName: String(data.session_name || 'default'),
+    updatedAt: Number(data.updated_at || 0),
+  };
+}
+
+export async function sbSaveWaSettings(
+  userId: string,
+  payload: {
+    enabled: boolean;
+    provider: WaProvider;
+    endpointUrl: string;
+    apiToken?: string;
+    clearToken?: boolean;
+    targetPhone: string;
+    sessionName?: string;
+  }
+): Promise<WaSettings> {
+  const sb = getSupabase();
+  const { data: existing } = await sb
+    .from('wa_settings')
+    .select('api_token')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  let nextToken = String(existing?.api_token || '');
+  if (payload.clearToken) nextToken = '';
+  else if (payload.apiToken && payload.apiToken.trim()) nextToken = payload.apiToken.trim();
+
+  const { error } = await sb.from('wa_settings').upsert(
+    {
+      user_id: userId,
+      enabled: payload.enabled,
+      provider: payload.provider,
+      endpoint_url: payload.endpointUrl.trim(),
+      api_token: nextToken,
+      target_phone: payload.targetPhone.trim(),
+      session_name: (payload.sessionName || 'default').trim() || 'default',
+      updated_at: Date.now(),
+    },
+    { onConflict: 'user_id' }
+  );
+  if (error) throw new Error(error.message);
+  return sbGetWaSettings(userId);
+}
+
+export async function sbInvokeWhatsappDispatch(
+  action: 'test' | 'send_reminder',
+  reminderId?: string
+): Promise<void> {
+  const sb = getSupabase();
+  const { data, error } = await sb.functions.invoke('whatsapp-dispatch', {
+    body: { action, reminderId },
+  });
+  if (error) {
+    throw new Error(error.message || 'Gagal memanggil fungsi WhatsApp Bot.');
+  }
+  if (data && data.ok === false) {
+    throw new Error(String(data.error || 'Bot WhatsApp mengembalikan galat.'));
+  }
+}
+
+export function sbSubscribeRealtime(
+  userId: string,
+  onSheetUpsert: (sheet: Sheet) => void,
+  onReminderUpsert: (rem: ReminderItem) => void
+): () => void {
+  const sb = getSupabase();
+  const channel = sb
+    .channel(`jilid-sync-${userId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'sheets', filter: `user_id=eq.${userId}` },
+      (payload) => {
+        const rec = payload.new as { payload_json?: Sheet } | null;
+        if (rec?.payload_json) {
+          onSheetUpsert(rec.payload_json);
+        }
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'reminders', filter: `user_id=eq.${userId}` },
+      (payload) => {
+        const rec = payload.new as Record<string, unknown> | null;
+        if (rec && rec.id) {
+          onReminderUpsert(mapSbReminderRow(rec));
+        }
+      }
+    )
+    .subscribe();
+
+  return () => {
+    sb.removeChannel(channel);
+  };
+}

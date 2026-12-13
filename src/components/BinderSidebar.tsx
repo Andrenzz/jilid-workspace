@@ -1,0 +1,455 @@
+import React, { useEffect, useRef } from 'react';
+import { TEMPLATES } from '../lib/templates';
+import type { Sheet } from '../types/workspace';
+import {
+  BellIcon,
+  CaptureIcon,
+  CardsIcon,
+  CloseIcon,
+  DocIcon,
+  GraphIcon,
+  LockIcon,
+  PlusIcon,
+  TableIcon,
+  TemplateIcon,
+  TimerIcon,
+  TrashIcon,
+  UpdateIcon,
+} from './Icons';
+
+interface BinderSidebarProps {
+  sheets: Sheet[];
+  activeSheetId: string | null;
+  pendingReminderCount: number;
+  hasAppUpdate: boolean;
+  collapsedDesktop: boolean;
+  drawerOpenMobile: boolean;
+  onCloseDrawerMobile: () => void;
+  onSelectSheet: (id: string) => void;
+  onCreateDoc: (parentId?: string | null) => void;
+  onCreateDatabase: () => void;
+  onOpenTemplates: () => void;
+  onOpenQuickCapture: () => void;
+  onOpenReminders: () => void;
+  onOpenGraph: () => void;
+  onOpenFlashcards: () => void;
+  onOpenFocus: () => void;
+  onOpenUpdates: () => void;
+  onExportJson: () => void;
+  onImportFiles: (files: FileList | null) => void;
+}
+
+export const BinderSidebar: React.FC<BinderSidebarProps> = ({
+  sheets,
+  activeSheetId,
+  pendingReminderCount,
+  hasAppUpdate,
+  collapsedDesktop,
+  drawerOpenMobile,
+  onCloseDrawerMobile,
+  onSelectSheet,
+  onCreateDoc,
+  onCreateDatabase,
+  onOpenTemplates,
+  onOpenQuickCapture,
+  onOpenReminders,
+  onOpenGraph,
+  onOpenFlashcards,
+  onOpenFocus,
+  onOpenUpdates,
+  onExportJson,
+  onImportFiles,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!drawerOpenMobile) return;
+    closeBtnRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseDrawerMobile();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpenMobile, onCloseDrawerMobile]);
+
+  const activeList = sheets.filter((s) => s.deletedAt === null);
+  const pinnedSheets = activeList.filter((s) => s.pinned);
+  const docSheets = activeList.filter((s) => s.kind === 'doc');
+  const dbSheets = activeList.filter((s) => s.kind === 'database');
+  const trashSheets = sheets.filter((s) => s.deletedAt !== null);
+
+  const renderDocTree = (parentId: string | null, depth = 0): React.ReactNode => {
+    const children = docSheets
+      .filter((s) => s.parentId === parentId)
+      .sort((a, b) => a.createdAt - b.createdAt);
+
+    if (children.length === 0) return null;
+
+    return (
+      <ul className="binder-list" style={depth > 0 ? { paddingLeft: 14 } : undefined}>
+        {children.map((sheet) => {
+          const isActive = sheet.id === activeSheetId;
+          return (
+            <li key={sheet.id}>
+              <div className="binder-item-row">
+                <button
+                  type="button"
+                  className={`binder-item-btn ${isActive ? 'is-active' : ''}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => {
+                    onSelectSheet(sheet.id);
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  {sheet.locked ? <LockIcon size={15} /> : <DocIcon size={16} />}
+                  <span className="binder-item-title">{sheet.title || 'Tanpa Judul'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="binder-sub-btn"
+                  onClick={() => onCreateDoc(sheet.id)}
+                  aria-label={`Tambah sub-lembar di dalam ${sheet.title || 'Tanpa Judul'}`}
+                  title="Tambah sub-lembar"
+                >
+                  <PlusIcon size={15} />
+                </button>
+              </div>
+              {renderDocTree(sheet.id, depth + 1)}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  };
+
+  if (collapsedDesktop && !drawerOpenMobile) {
+    return (
+      <aside id="binder-sidebar" className="binder-rail" aria-label="Indeks ringkas">
+        <div className="binder-collapsed-stack">
+          <button
+            type="button"
+            className="btn btn-primary btn-icon"
+            onClick={() => onCreateDoc(null)}
+            aria-label="Buat lembar baru"
+            title="Buat lembar baru"
+          >
+            <PlusIcon />
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={onOpenTemplates}
+            aria-label="Buka galeri template"
+            title="Galeri template"
+          >
+            <TemplateIcon />
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={onOpenGraph}
+            aria-label="Buka peta tautan"
+            title="Peta tautan"
+          >
+            <GraphIcon />
+          </button>
+          {activeList.slice(0, 6).map((sheet) => {
+            const isActive = sheet.id === activeSheetId;
+            return (
+              <button
+                key={sheet.id}
+                type="button"
+                className={`binder-item-btn ${isActive ? 'is-active' : ''}`}
+                style={{ justifyContent: 'center', padding: '6px' }}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={sheet.title || 'Tanpa Judul'}
+                title={sheet.title || 'Tanpa Judul'}
+                onClick={() => onSelectSheet(sheet.id)}
+              >
+                {sheet.kind === 'database' ? <TableIcon size={17} /> : <DocIcon size={17} />}
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <>
+      <div
+        className={`mobile-drawer-backdrop ${drawerOpenMobile ? 'is-open' : ''}`}
+        onClick={onCloseDrawerMobile}
+        aria-hidden="true"
+      />
+      <aside
+        id="binder-sidebar"
+        className={`binder-rail ${drawerOpenMobile ? 'is-drawer-open' : ''}`}
+        aria-label="Indeks lembar kerja"
+      >
+        <div className="binder-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              onCreateDoc(null);
+              onCloseDrawerMobile();
+            }}
+          >
+            <PlusIcon size={15} />
+            <span>Lembar</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              onCreateDatabase();
+              onCloseDrawerMobile();
+            }}
+          >
+            <TableIcon size={15} />
+            <span>Tabel</span>
+          </button>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className="btn btn-ghost btn-icon binder-mobile-close"
+            onClick={onCloseDrawerMobile}
+            aria-label="Tutup indeks lembar"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+
+        <nav className="binder-scroll" aria-label="Navigasi binder">
+          <div className="binder-section">
+            <p className="binder-label">Alat Studio</p>
+            <ul className="binder-list">
+              <li>
+                <button
+                  type="button"
+                  className="binder-item-btn"
+                  onClick={() => {
+                    onOpenTemplates();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <TemplateIcon />
+                  <span className="binder-item-title">Galeri Template ({TEMPLATES.length})</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="binder-item-btn"
+                  onClick={() => {
+                    onOpenQuickCapture();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <CaptureIcon />
+                  <span className="binder-item-title">Tangkap Cepat</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="binder-item-btn"
+                  onClick={() => {
+                    onOpenReminders();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <BellIcon />
+                  <span className="binder-item-title">
+                    Tugas & Pengingat WA{pendingReminderCount > 0 ? ` (${pendingReminderCount})` : ''}
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="binder-item-btn"
+                  onClick={() => {
+                    onOpenGraph();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <GraphIcon />
+                  <span className="binder-item-title">Peta Tautan</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="binder-item-btn"
+                  onClick={() => {
+                    onOpenFlashcards();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <CardsIcon />
+                  <span className="binder-item-title">Kartu Hafalan</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="binder-item-btn"
+                  onClick={() => {
+                    onOpenFocus();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <TimerIcon />
+                  <span className="binder-item-title">Timer Fokus</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="binder-item-btn"
+                  onClick={() => {
+                    onOpenUpdates();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <UpdateIcon />
+                  <span className="binder-item-title">
+                    Pembaruan Aplikasi{hasAppUpdate ? ' (Baru)' : ''}
+                  </span>
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {pinnedSheets.length > 0 && (
+            <div className="binder-section">
+              <p className="binder-label">Disematkan</p>
+              <ul className="binder-list">
+                {pinnedSheets.map((sheet) => {
+                  const isActive = sheet.id === activeSheetId;
+                  return (
+                    <li key={sheet.id}>
+                      <button
+                        type="button"
+                        className={`binder-item-btn ${isActive ? 'is-active' : ''}`}
+                        aria-current={isActive ? 'page' : undefined}
+                        onClick={() => {
+                          onSelectSheet(sheet.id);
+                          onCloseDrawerMobile();
+                        }}
+                      >
+                        {sheet.kind === 'database' ? <TableIcon size={16} /> : <DocIcon size={16} />}
+                        <span className="binder-item-title">{sheet.title || 'Tanpa Judul'}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          <div className="binder-section">
+            <p className="binder-label">Daftar Lembar</p>
+            {docSheets.length === 0 ? (
+              <p style={{ padding: '0 8px', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                Belum ada lembar naskah.
+              </p>
+            ) : (
+              renderDocTree(null, 0)
+            )}
+          </div>
+
+          <div className="binder-section">
+            <p className="binder-label">Basis Data</p>
+            {dbSheets.length === 0 ? (
+              <p style={{ padding: '0 8px', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                Belum ada basis data.
+              </p>
+            ) : (
+              <ul className="binder-list">
+                {dbSheets.map((sheet) => {
+                  const isActive = sheet.id === activeSheetId;
+                  return (
+                    <li key={sheet.id}>
+                      <button
+                        type="button"
+                        className={`binder-item-btn ${isActive ? 'is-active' : ''}`}
+                        aria-current={isActive ? 'page' : undefined}
+                        onClick={() => {
+                          onSelectSheet(sheet.id);
+                          onCloseDrawerMobile();
+                        }}
+                      >
+                        {sheet.locked ? <LockIcon size={15} /> : <TableIcon size={16} />}
+                        <span className="binder-item-title">{sheet.title || 'Tanpa Judul'}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {trashSheets.length > 0 && (
+            <div className="binder-section">
+              <p className="binder-label">Tempat Sampah ({trashSheets.length})</p>
+              <ul className="binder-list">
+                {trashSheets.map((sheet) => {
+                  const isActive = sheet.id === activeSheetId;
+                  return (
+                    <li key={sheet.id}>
+                      <button
+                        type="button"
+                        className={`binder-item-btn ${isActive ? 'is-active' : ''}`}
+                        aria-current={isActive ? 'page' : undefined}
+                        onClick={() => {
+                          onSelectSheet(sheet.id);
+                          onCloseDrawerMobile();
+                        }}
+                      >
+                        <TrashIcon size={15} />
+                        <span className="binder-item-title">{sheet.title || 'Tanpa Judul'}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </nav>
+
+        <div className="binder-footer">
+          <div className="binder-footer-row">
+            <button type="button" className="btn btn-sm" onClick={onExportJson}>
+              Ekspor JSON
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Impor
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,.md,.markdown,.txt"
+              multiple
+              className="sr-only"
+              aria-label="Pilih berkas JSON atau Markdown untuk diimpor"
+              onChange={(e) => {
+                onImportFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+};

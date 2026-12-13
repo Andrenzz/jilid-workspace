@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Jilid</string>
+    <string name="title_activity_main">Jilid</string>
+    <string name="package_name">app.jilid.workspace</string>
+    <string name="custom_url_scheme">app.jilid.workspace</string>
+</resources>

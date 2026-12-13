@@ -1,0 +1,1662 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BinderSidebar } from './components/BinderSidebar';
+import { BlockEditor } from './components/BlockEditor';
+import { CommandPalette } from './components/CommandPalette';
+import { DatabaseView } from './components/DatabaseView';
+import { EmptyWorkspace } from './components/EmptyWorkspace';
+import { FlashcardModal } from './components/FlashcardModal';
+import { FocusTimerModal } from './components/FocusTimerModal';
+import { InspectorPanel } from './components/InspectorPanel';
+import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { QuickCaptureModal } from './components/QuickCaptureModal';
+import { QuickReminderModal } from './components/QuickReminderModal';
+import { SheetHeader } from './components/SheetHeader';
+import { LockSetupModal, SheetLockView } from './components/SheetLockView';
+import { SyncModal } from './components/SyncModal';
+import { TemplateGalleryModal } from './components/TemplateGalleryModal';
+import { TopBar } from './components/TopBar';
+import { UpdateModal } from './components/UpdateModal';
+import {
+  applySwUpdateAndReload,
+  checkForSwUpdate,
+  hasNewerUpdate,
+} from './lib/appVersion';
+import { decryptSheetPayload, encryptSheetPayload } from './lib/cryptoLock';
+import {
+  deleteSheetRecord,
+  getAllSheets,
+  getKv,
+  putManySheets,
+  putSheet,
+  setKv,
+} from './lib/idb';
+import {
+  downloadTextFile,
+  makeId,
+  markdownToSheet,
+  sheetToMarkdown,
+} from './lib/markdown';
+import {
+  createBlankDatabase,
+  createBlankDoc,
+  createStarterGuideSheets,
+} from './lib/starter';
+import {
+  getSupabase,
+  isSupabaseEnabled,
+  sbCreateReminder,
+  sbDeleteReminder,
+  sbGetSession,
+  sbInvokeWhatsappDispatch,
+  sbListReminders,
+  sbLogin,
+  sbLoginGoogle,
+  sbLogout,
+  sbPullSheets,
+  sbPushSheets,
+  sbRegister,
+  sbSubscribeRealtime,
+  sbUpdateReminder,
+} from './lib/supabaseClient';
+import {
+  buildWsUrl,
+  createReminderApi,
+  deleteReminderApi,
+  fetchAppVersion,
+  fetchCurrentUser,
+  getDefaultServerUrl,
+  listRemindersApi,
+  loginAccount,
+  loginWithGoogleToken,
+  logoutAccount,
+  normalizeServerUrl,
+  pullSheetsFromServer,
+  pushSheetsToServer,
+  registerAccount,
+  retryReminderWaApi,
+  updateReminderApi,
+} from './lib/syncClient';
+import { instantiateTemplate, type WorkspaceTemplate } from './lib/templates';
+import type {
+  AuthSession,
+  AuthUser,
+  Block,
+  BlockType,
+  DbColumn,
+  DbRow,
+  FlashcardReviewState,
+  ReminderItem,
+  ReminderRepeat,
+  Sheet,
+  SheetSnapshot,
+  SyncStatus,
+  ThemeMode,
+} from './types/workspace';
+
+export const App: React.FC = () => {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [sheets, setSheets] = useState<Sheet[]>([]);
+  const [activeSheetId, setActiveSheetId] = useState<string | null>(null);
+  const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
+
+  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [railCollapsedDesktop, setRailCollapsedDesktop] = useState(false);
+  const [drawerOpenMobile, setDrawerOpenMobile] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 1024 : false
+  );
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [zenMode, setZenMode] = useState(false);
+
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [graphModalOpen, setGraphModalOpen] = useState(false);
+  const [focusModalOpen, setFocusModalOpen] = useState(false);
+  const [flashcardModalOpen, setFlashcardModalOpen] = useState(false);
+  const [captureModalOpen, setCaptureModalOpen] = useState(false);
+  const [reminderModalOpen, setReminderModalOpen] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [lockModalOpen, setLockModalOpen] = useState(false);
+
+  const [unlockedPayloads, setUnlockedPayloads] = useState<
+    Record<string, { blocks: Block[]; database: Sheet['database'] }>
+  >({});
+  const [flashcardReviews, setFlashcardReviews] = useState<Record<string, FlashcardReviewState>>({});
+  const [reminders, setReminders] = useState<ReminderItem[]>([]);
+  const [dueAlert, setDueAlert] = useState<{
+    reminder: ReminderItem;
+    waText: string;
+  } | null>(null);
+  const [hasAppUpdate, setHasAppUpdate] = useState(false);
+  const [dismissedUpdateBanner, setDismissedUpdateBanner] = useState(false);
+
+  const [serverUrl, setServerUrl] = useState<string>(() => getDefaultServerUrl());
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [deviceId, setDeviceId] = useState<string>('');
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
+  const [lastSyncAt, setLastSyncAt] = useState<number>(0);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
+  const [wsConnected, setWsConnected] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+
+  const sheetsRef = useRef<Sheet[]>(sheets);
+  sheetsRef.current = sheets;
+  const remindersRef = useRef<ReminderItem[]>(reminders);
+  remindersRef.current = reminders;
+  const pendingRef = useRef<string[]>(pendingIds);
+  pendingRef.current = pendingIds;
+  const sessionRef = useRef<AuthSession | null>(session);
+  sessionRef.current = session;
+  const serverUrlRef = useRef<string>(serverUrl);
+  serverUrlRef.current = serverUrl;
+  const deviceIdRef = useRef<string>(deviceId);
+  deviceIdRef.current = deviceId;
+  const lastSyncRef = useRef<number>(lastSyncAt);
+  lastSyncRef.current = lastSyncAt;
+
+  const toastTimerRef = useRef<number | null>(null);
+  const pushTimerRef = useRef<number | null>(null);
+
+  const announce = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(''), 3400);
+  }, []);
+
+  const triggerBrowserNotification = useCallback((title: string, body: string) => {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        new Notification(title, { body, icon: '/icon.svg' });
+      } catch {
+        // Ignore on environments restricting window.Notification constructor.
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dark' ? '#161412' : '#F6F1E9');
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 1024px)');
+    const update = () => setIsCompactViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [
+          storedSheets,
+          storedTheme,
+          storedUrl,
+          storedSession,
+          storedDevId,
+          storedPending,
+          storedLastSync,
+          storedActiveId,
+          storedReviews,
+          storedReminders,
+        ] = await Promise.all([
+          getAllSheets(),
+          getKv<ThemeMode>('theme', 'light'),
+          getKv<string>('serverUrl', getDefaultServerUrl()),
+          getKv<AuthSession | null>('authSession', null),
+          getKv<string>('deviceId', ''),
+          getKv<string[]>('pendingIds', []),
+          getKv<number>('lastSyncAt', 0),
+          getKv<string | null>('activeSheetId', null),
+          getKv<Record<string, FlashcardReviewState>>('flashcardReviews', {}),
+          getKv<ReminderItem[]>('reminders', []),
+        ]);
+
+        if (cancelled) return;
+
+        let resolvedDeviceId = storedDevId;
+        if (!resolvedDeviceId) {
+          resolvedDeviceId = makeId('dev');
+          await setKv('deviceId', resolvedDeviceId);
+        }
+
+        const resolvedUrl = storedUrl || getDefaultServerUrl();
+        let resolvedSession = storedSession;
+
+        if (isSupabaseEnabled()) {
+          try {
+            const sbSess = await sbGetSession();
+            if (sbSess) {
+              resolvedSession = sbSess;
+              await setKv('authSession', sbSess);
+            } else {
+              resolvedSession = null;
+              await setKv('authSession', null);
+            }
+          } catch {
+            // Keep existing local session snapshot on transient network error.
+          }
+          if (window.location.hash.includes('access_token=')) {
+            window.history.replaceState({}, '', window.location.pathname + window.location.search);
+          }
+        } else {
+          const params = new URLSearchParams(window.location.search);
+          const callbackToken = params.get('auth_token');
+          const callbackErr = params.get('auth_error');
+          if (callbackToken) {
+            try {
+              const me = await fetchCurrentUser(resolvedUrl, callbackToken);
+              resolvedSession = { token: callbackToken, user: me.user };
+              await setKv('authSession', resolvedSession);
+            } catch {
+              // Keep existing session if token check fails.
+            }
+            params.delete('auth_token');
+            const cleanSearch = params.toString();
+            window.history.replaceState(
+              {},
+              '',
+              `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`
+            );
+          } else if (callbackErr) {
+            params.delete('auth_error');
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }
+
+        setTheme(storedTheme === 'dark' ? 'dark' : 'light');
+        setServerUrl(resolvedUrl);
+        setSession(resolvedSession);
+        setDeviceId(resolvedDeviceId);
+        setPendingIds(storedPending);
+        setLastSyncAt(storedLastSync);
+        setFlashcardReviews(storedReviews || {});
+        setReminders(storedReminders || []);
+        setSheets(storedSheets);
+
+        const alive = storedSheets.filter((s) => s.deletedAt === null);
+        const preferred = storedSheets.find((s) => s.id === storedActiveId);
+        setActiveSheetId(preferred?.id || alive[0]?.id || storedSheets[0]?.id || null);
+
+        if (resolvedSession) {
+          setSyncStatus(storedPending.length > 0 ? 'offline_pending' : 'synced');
+        } else {
+          setSyncStatus('local');
+        }
+
+        Promise.all([
+          fetchAppVersion(resolvedUrl).catch(() => null),
+          checkForSwUpdate(),
+        ]).then(([remoteVer, swState]) => {
+          if (!cancelled && (hasNewerUpdate(remoteVer) || swState.hasWaitingSw)) {
+            setHasAppUpdate(true);
+          }
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(
+            err instanceof Error ? err.message : 'Gagal memuat basis data lokal perangkat.'
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeSheetId !== null) {
+      setKv('activeSheetId', activeSheetId);
+    }
+  }, [activeSheetId]);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setCaptureModalOpen((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        setReminderModalOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
+
+  // Periodic app update check (Web auto-updates, APK/Desktop prompts 1-click refresh/download).
+  useEffect(() => {
+    const checkUpdates = () => {
+      Promise.all([
+        fetchAppVersion(serverUrlRef.current).catch(() => null),
+        checkForSwUpdate(),
+      ]).then(([remoteVer, swState]) => {
+        if (hasNewerUpdate(remoteVer) || swState.hasWaitingSw) {
+          setHasAppUpdate(true);
+        }
+      });
+    };
+    const timer = window.setInterval(checkUpdates, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Keep Supabase auth state synchronized across OAuth redirects and token refreshes.
+  useEffect(() => {
+    if (!isSupabaseEnabled()) return;
+    const sb = getSupabase();
+    const { data: sub } = sb.auth.onAuthStateChange(async (event, sbSession) => {
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && sbSession?.user) {
+        const nextSess = await sbGetSession();
+        if (nextSess) {
+          setSession(nextSess);
+          await setKv('authSession', nextSess);
+        }
+      } else if (event === 'SIGNED_OUT') {
+        setSession(null);
+        await setKv('authSession', null);
+        setSyncStatus('local');
+      }
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // Client scheduler: runs when offline, in local mode, or in serverless Supabase mode.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (!isSupabaseEnabled() && sessionRef.current && wsConnected) return;
+      const now = Date.now();
+      const due = remindersRef.current.filter(
+        (r) => r.status === 'pending' && r.dueAt <= now
+      );
+      if (due.length === 0) return;
+
+      const updatedList = remindersRef.current.map((r) => {
+        if (r.status === 'pending' && r.dueAt <= now) {
+          return { ...r, status: 'notified' as const, notifiedAt: now, updatedAt: now };
+        }
+        return r;
+      });
+      setReminders(updatedList);
+      setKv('reminders', updatedList);
+
+      const first = due[0];
+      const activeSess = sessionRef.current;
+
+      if (isSupabaseEnabled() && activeSess) {
+        for (const item of due) {
+          sbUpdateReminder(activeSess.user.id, item.id, {
+            status: 'notified',
+            notifiedAt: now,
+          })
+            .then(() => {
+              if (item.sendWhatsapp) {
+                return sbInvokeWhatsappDispatch('send_reminder', item.id)
+                  .then(() => {
+                    if (item.id === first.id) {
+                      setDueAlert({
+                        reminder: { ...first, status: 'notified', notifiedAt: now, waStatus: 'sent' },
+                        waText: 'Pesan peringatan sudah dikirim lewat bot WhatsApp.',
+                      });
+                    }
+                  })
+                  .catch((err) => {
+                    if (item.id === first.id) {
+                      setDueAlert({
+                        reminder: { ...first, status: 'notified', notifiedAt: now, waStatus: 'failed' },
+                        waText: `WhatsApp gagal: ${err instanceof Error ? err.message : 'cek setelan bot'}`,
+                      });
+                    }
+                  });
+              }
+              return undefined;
+            })
+            .catch(() => {});
+        }
+        setDueAlert({
+          reminder: { ...first, status: 'notified', notifiedAt: now },
+          waText: first.sendWhatsapp ? 'Mengirim peringatan ke WhatsApp Anda...' : '',
+        });
+      } else {
+        setDueAlert({
+          reminder: { ...first, status: 'notified', notifiedAt: now },
+          waText: first.sendWhatsapp
+            ? 'Mode lokal: masuk akun di menu Sinkron untuk kirim WhatsApp otomatis.'
+            : '',
+        });
+      }
+
+      triggerBrowserNotification(`Pengingat: ${first.title}`, first.notes || 'Waktunya tugas ini.');
+    }, 5000);
+
+    return () => window.clearInterval(interval);
+  }, [wsConnected, triggerBrowserNotification]);
+
+  const mergeIncomingSheets = useCallback(async (incoming: Sheet[]) => {
+    if (incoming.length === 0) return;
+    const pendingSet = new Set(pendingRef.current);
+    const currentMap = new Map(sheetsRef.current.map((s) => [s.id, s]));
+    const toPersist: Sheet[] = [];
+
+    for (const remote of incoming) {
+      const local = currentMap.get(remote.id);
+      if (!local || (!pendingSet.has(remote.id) && remote.updatedAt >= local.updatedAt)) {
+        currentMap.set(remote.id, remote);
+        toPersist.push(remote);
+      }
+    }
+
+    if (toPersist.length > 0) {
+      await putManySheets(toPersist);
+      const nextAll = Array.from(currentMap.values());
+      setSheets(nextAll);
+      setActiveSheetId((prev) => {
+        if (prev && currentMap.has(prev)) return prev;
+        const firstAlive = nextAll.find((s) => s.deletedAt === null);
+        return firstAlive?.id || nextAll[0]?.id || null;
+      });
+    }
+  }, []);
+
+  const runFullSync = useCallback(
+    async (explicitSession?: AuthSession | null, explicitUrl?: string) => {
+      const activeSess = explicitSession !== undefined ? explicitSession : sessionRef.current;
+      const activeUrl = explicitUrl || serverUrlRef.current;
+      if (!activeSess) {
+        setSyncStatus('local');
+        return;
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setSyncStatus('offline_pending');
+        return;
+      }
+
+      setSyncStatus('syncing');
+      try {
+        const pendingSet = new Set(pendingRef.current);
+        const itemsToPush =
+          pendingSet.size > 0
+            ? sheetsRef.current.filter((s) => pendingSet.has(s.id))
+            : [];
+
+        if (isSupabaseEnabled()) {
+          if (itemsToPush.length > 0) {
+            const acceptedIds = await sbPushSheets(activeSess.user.id, itemsToPush);
+            const acceptedSet = new Set(acceptedIds);
+            const remaining = pendingRef.current.filter((id) => !acceptedSet.has(id));
+            setPendingIds(remaining);
+            await setKv('pendingIds', remaining);
+          }
+
+          const [remoteSheets, remoteRems] = await Promise.all([
+            sbPullSheets(activeSess.user.id),
+            sbListReminders(activeSess.user.id).catch(() => null),
+          ]);
+          await mergeIncomingSheets(remoteSheets);
+
+          if (remoteRems) {
+            setReminders(remoteRems);
+            await setKv('reminders', remoteRems);
+          }
+
+          const now = Date.now();
+          setLastSyncAt(now);
+          await setKv('lastSyncAt', now);
+          setSyncStatus(pendingRef.current.length > 0 ? 'offline_pending' : 'synced');
+          return;
+        }
+
+        await fetchCurrentUser(activeUrl, activeSess.token);
+
+        if (itemsToPush.length > 0) {
+          const pushRes = await pushSheetsToServer(
+            activeUrl,
+            activeSess.token,
+            deviceIdRef.current,
+            itemsToPush
+          );
+          const acceptedSet = new Set(pushRes.acceptedIds);
+          const remaining = pendingRef.current.filter((id) => !acceptedSet.has(id));
+          setPendingIds(remaining);
+          await setKv('pendingIds', remaining);
+        }
+
+        const [pullRes, remRes] = await Promise.all([
+          pullSheetsFromServer(activeUrl, activeSess.token, lastSyncRef.current),
+          listRemindersApi(activeUrl, activeSess.token).catch(() => null),
+        ]);
+        await mergeIncomingSheets(pullRes.items);
+
+        if (remRes) {
+          setReminders(remRes.reminders);
+          await setKv('reminders', remRes.reminders);
+        }
+
+        setLastSyncAt(pullRes.serverTime);
+        await setKv('lastSyncAt', pullRes.serverTime);
+        setSyncStatus(pendingRef.current.length > 0 ? 'offline_pending' : 'synced');
+      } catch (err) {
+        setSyncStatus(
+          typeof navigator !== 'undefined' && navigator.onLine === false
+            ? 'offline_pending'
+            : 'error'
+        );
+        throw err;
+      }
+    },
+    [mergeIncomingSheets]
+  );
+
+  useEffect(() => {
+    if (!session || !deviceId) {
+      setWsConnected(false);
+      return;
+    }
+
+    if (isSupabaseEnabled()) {
+      setWsConnected(true);
+      runFullSync().catch(() => {});
+
+      const unsub = sbSubscribeRealtime(
+        session.user.id,
+        (sheet) => {
+          mergeIncomingSheets([sheet]).catch(() => {});
+          const now = Date.now();
+          setLastSyncAt(now);
+          setKv('lastSyncAt', now);
+        },
+        (updatedRem) => {
+          const nextRems = remindersRef.current.some((r) => r.id === updatedRem.id)
+            ? remindersRef.current.map((r) => (r.id === updatedRem.id ? updatedRem : r))
+            : [updatedRem, ...remindersRef.current];
+          setReminders(nextRems);
+          setKv('reminders', nextRems);
+        }
+      );
+
+      const onOnline = () => {
+        setWsConnected(true);
+        runFullSync().catch(() => {});
+      };
+      window.addEventListener('online', onOnline);
+
+      return () => {
+        window.removeEventListener('online', onOnline);
+        unsub();
+        setWsConnected(false);
+      };
+    }
+
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let closedByEffect = false;
+
+    const connect = () => {
+      if (closedByEffect) return;
+      try {
+        ws = new WebSocket(buildWsUrl(serverUrl, session.token, deviceId));
+      } catch {
+        setWsConnected(false);
+        return;
+      }
+
+      ws.onopen = () => {
+        setWsConnected(true);
+        runFullSync().catch(() => {});
+      };
+
+      ws.onmessage = async (event) => {
+        try {
+          const payload = JSON.parse(String(event.data || '{}')) as {
+            type?: string;
+            items?: Sheet[];
+            serverTime?: number;
+            reminder?: ReminderItem;
+            firedTitle?: string;
+            firedNotes?: string;
+            waStatus?: string;
+            waError?: string;
+          };
+          if (payload.type === 'sync:delta' && Array.isArray(payload.items)) {
+            await mergeIncomingSheets(payload.items);
+            if (payload.serverTime) {
+              setLastSyncAt(payload.serverTime);
+              await setKv('lastSyncAt', payload.serverTime);
+            }
+          } else if (payload.type === 'reminder:due' && payload.reminder) {
+            const updatedRem = payload.reminder;
+            const nextRems = remindersRef.current.some((r) => r.id === updatedRem.id)
+              ? remindersRef.current.map((r) => (r.id === updatedRem.id ? updatedRem : r))
+              : [updatedRem, ...remindersRef.current];
+            setReminders(nextRems);
+            await setKv('reminders', nextRems);
+
+            const waSummary =
+              payload.waStatus === 'sent'
+                ? 'Pesan peringatan sudah dikirim ke WhatsApp Anda.'
+                : payload.waStatus === 'failed'
+                ? `WhatsApp gagal: ${payload.waError || 'cek setelan bot'}`
+                : '';
+
+            setDueAlert({ reminder: updatedRem, waText: waSummary });
+            triggerBrowserNotification(
+              `Pengingat: ${payload.firedTitle || updatedRem.title}`,
+              payload.firedNotes || waSummary || 'Pengingat tugas jatuh tempo.'
+            );
+          }
+        } catch {
+          // Ignore malformed frame.
+        }
+      };
+
+      ws.onclose = () => {
+        setWsConnected(false);
+        if (!closedByEffect) {
+          reconnectTimer = window.setTimeout(connect, 4000);
+        }
+      };
+
+      ws.onerror = () => {
+        setWsConnected(false);
+      };
+    };
+
+    connect();
+
+    const onOnline = () => {
+      runFullSync().catch(() => {});
+      if (!ws || ws.readyState > 1) connect();
+    };
+    window.addEventListener('online', onOnline);
+
+    return () => {
+      closedByEffect = true;
+      window.removeEventListener('online', onOnline);
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (ws && ws.readyState <= 1) ws.close();
+      setWsConnected(false);
+    };
+  }, [session, serverUrl, deviceId, mergeIncomingSheets, runFullSync, triggerBrowserNotification]);
+
+  const queueSyncForSheet = useCallback(
+    async (sheetId: string) => {
+      if (!pendingRef.current.includes(sheetId)) {
+        const nextPending = [...pendingRef.current, sheetId];
+        setPendingIds(nextPending);
+        await setKv('pendingIds', nextPending);
+      }
+
+      if (!sessionRef.current) {
+        setSyncStatus('local');
+        return;
+      }
+
+      setSyncStatus(
+        typeof navigator !== 'undefined' && navigator.onLine === false
+          ? 'offline_pending'
+          : 'syncing'
+      );
+
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = window.setTimeout(() => {
+        runFullSync().catch(() => {});
+      }, 650);
+    },
+    [runFullSync]
+  );
+
+  const persistSheetUpdate = useCallback(
+    async (updated: Sheet) => {
+      setSheets((prev) => {
+        const exists = prev.some((s) => s.id === updated.id);
+        return exists ? prev.map((s) => (s.id === updated.id ? updated : s)) : [updated, ...prev];
+      });
+      await putSheet(updated);
+      await queueSyncForSheet(updated.id);
+    },
+    [queueSyncForSheet]
+  );
+
+  const rawActiveSheet = useMemo(
+    () => sheets.find((s) => s.id === activeSheetId) || null,
+    [sheets, activeSheetId]
+  );
+
+  const isLockedInView = Boolean(
+    rawActiveSheet?.locked && rawActiveSheet.encryptedBlob && !unlockedPayloads[rawActiveSheet.id]
+  );
+
+  const activeSheet = useMemo(() => {
+    if (!rawActiveSheet) return null;
+    const unlocked = unlockedPayloads[rawActiveSheet.id];
+    if (rawActiveSheet.locked && unlocked) {
+      return { ...rawActiveSheet, blocks: unlocked.blocks, database: unlocked.database };
+    }
+    return rawActiveSheet;
+  }, [rawActiveSheet, unlockedPayloads]);
+
+  const handleCreateDoc = async (parentId: string | null = null, customTitle?: string) => {
+    const doc = createBlankDoc(parentId, customTitle || 'Lembar Baru');
+    await persistSheetUpdate(doc);
+    setActiveSheetId(doc.id);
+    setFocusedBlockId(doc.blocks[0]?.id || null);
+  };
+
+  const handleCreateDatabase = async () => {
+    const db = createBlankDatabase(null, 'Basis Data Baru');
+    await persistSheetUpdate(db);
+    setActiveSheetId(db.id);
+  };
+
+  const handleUseTemplate = async (tpl: WorkspaceTemplate) => {
+    const sheet = instantiateTemplate(tpl);
+    await persistSheetUpdate(sheet);
+    setActiveSheetId(sheet.id);
+    setFocusedBlockId(sheet.blocks[0]?.id || null);
+    announce(`Template "${tpl.title}" dibuat.`);
+  };
+
+  const handleLoadStarter = async () => {
+    const starter = createStarterGuideSheets();
+    await putManySheets(starter);
+    setSheets((prev) => [...starter, ...prev]);
+    setActiveSheetId(starter[0].id);
+    for (const s of starter) {
+      await queueSyncForSheet(s.id);
+    }
+    announce('Panduan singkat dimuat.');
+  };
+
+  const handleUpdateActiveSheet = async (patch: Partial<Sheet>) => {
+    if (!activeSheet) return;
+    const updated: Sheet = {
+      ...activeSheet,
+      ...patch,
+      updatedAt: Date.now(),
+    };
+    if (updated.locked) {
+      setUnlockedPayloads((prev) => ({
+        ...prev,
+        [updated.id]: { blocks: updated.blocks, database: updated.database },
+      }));
+    }
+    await persistSheetUpdate(updated);
+  };
+
+  const handleChangeBlocks = async (blocks: Block[]) => {
+    await handleUpdateActiveSheet({ blocks });
+  };
+
+  const handleUpdateDatabase = async (columns: DbColumn[], rows: DbRow[]) => {
+    await handleUpdateActiveSheet({ database: { columns, rows } });
+  };
+
+  const handleSaveSnapshot = async () => {
+    if (!activeSheet || isLockedInView) return;
+    const currentSnaps = activeSheet.snapshots || [];
+    const snap: SheetSnapshot = {
+      id: makeId('snap'),
+      label: `Versi ${currentSnaps.length + 1}`,
+      createdAt: Date.now(),
+      title: activeSheet.title,
+      blocks: activeSheet.blocks.map((b) => ({ ...b })),
+      rowsCount: activeSheet.database.rows.length,
+    };
+    await handleUpdateActiveSheet({ snapshots: [snap, ...currentSnaps] });
+    announce(`${snap.label} disimpan.`);
+  };
+
+  const handleRestoreSnapshot = async (snapshot: SheetSnapshot) => {
+    if (!activeSheet || isLockedInView) return;
+    const safetySnap: SheetSnapshot = {
+      id: makeId('snap'),
+      label: `Cadangan sebelum pulih (${(activeSheet.snapshots || []).length + 1})`,
+      createdAt: Date.now(),
+      title: activeSheet.title,
+      blocks: activeSheet.blocks.map((b) => ({ ...b })),
+      rowsCount: activeSheet.database.rows.length,
+    };
+    await handleUpdateActiveSheet({
+      title: snapshot.title,
+      blocks: snapshot.blocks.map((b) => ({ ...b })),
+      snapshots: [safetySnap, ...(activeSheet.snapshots || [])],
+    });
+    announce(`Memulihkan "${snapshot.label}".`);
+  };
+
+  const handleEncryptActiveSheet = async (passphrase: string) => {
+    if (!activeSheet) return;
+    const blob = await encryptSheetPayload(passphrase, {
+      blocks: activeSheet.blocks,
+      database: activeSheet.database,
+    });
+    const encrypted: Sheet = {
+      ...activeSheet,
+      locked: true,
+      encryptedBlob: blob,
+      blocks: [],
+      database: { columns: activeSheet.database.columns, rows: [] },
+      updatedAt: Date.now(),
+    };
+    setUnlockedPayloads((prev) => {
+      const next = { ...prev };
+      delete next[encrypted.id];
+      return next;
+    });
+    await persistSheetUpdate(encrypted);
+    announce('Lembar dikunci dengan enkripsi AES-GCM.');
+  };
+
+  const handleUnlockActiveSheet = async (passphrase: string) => {
+    if (!rawActiveSheet?.encryptedBlob) return;
+    const decrypted = await decryptSheetPayload(passphrase, rawActiveSheet.encryptedBlob);
+    setUnlockedPayloads((prev) => ({
+      ...prev,
+      [rawActiveSheet.id]: decrypted,
+    }));
+    announce('Kunci lembar dibuka untuk sesi ini.');
+  };
+
+  const handleLockNow = () => {
+    if (!rawActiveSheet) return;
+    setUnlockedPayloads((prev) => {
+      const next = { ...prev };
+      delete next[rawActiveSheet.id];
+      return next;
+    });
+    announce('Kunci lembar ditutup kembali.');
+  };
+
+  const handleRemoveLockPermanently = async () => {
+    if (!activeSheet) return;
+    await persistSheetUpdate({
+      ...activeSheet,
+      locked: false,
+      encryptedBlob: null,
+      updatedAt: Date.now(),
+    });
+    setUnlockedPayloads((prev) => {
+      const next = { ...prev };
+      delete next[activeSheet.id];
+      return next;
+    });
+    announce('Kunci lembar dicabut.');
+  };
+
+  const appendToInbox = async (block: Block, switchToInbox = true) => {
+    const existingInbox = sheetsRef.current.find(
+      (s) => s.deletedAt === null && s.title.trim().toLowerCase() === 'kotak masuk cepat'
+    );
+    if (existingInbox) {
+      await persistSheetUpdate({
+        ...existingInbox,
+        blocks: [...existingInbox.blocks, block],
+        updatedAt: Date.now(),
+      });
+      if (switchToInbox) setActiveSheetId(existingInbox.id);
+    } else {
+      const inbox = createBlankDoc(null, 'Kotak Masuk Cepat');
+      inbox.blocks = [block];
+      await persistSheetUpdate(inbox);
+      if (switchToInbox) setActiveSheetId(inbox.id);
+    }
+  };
+
+  const handleQuickCapture = async (payload: {
+    text: string;
+    target: 'inbox' | 'active';
+    blockType: BlockType;
+  }) => {
+    const newBlock: Block = {
+      id: makeId('blk'),
+      type: payload.blockType,
+      content: payload.text,
+      checked: payload.blockType === 'todo' ? false : undefined,
+    };
+
+    if (payload.target === 'active' && activeSheet && !isLockedInView) {
+      await handleUpdateActiveSheet({ blocks: [...activeSheet.blocks, newBlock] });
+      announce('Catatan ditambahkan ke lembar aktif.');
+      return;
+    }
+
+    await appendToInbox(newBlock, true);
+    announce('Catatan disimpan ke Kotak Masuk Cepat.');
+  };
+
+  const handleCreateReminder = async (payload: {
+    title: string;
+    notes: string;
+    dueAt: number;
+    repeatRule: ReminderRepeat;
+    sendWhatsapp: boolean;
+    saveToInbox: boolean;
+  }) => {
+    const now = Date.now();
+    let created: ReminderItem;
+    if (sessionRef.current && isSupabaseEnabled()) {
+      created = await sbCreateReminder(sessionRef.current.user.id, {
+        id: makeId('rem'),
+        title: payload.title,
+        notes: payload.notes,
+        dueAt: payload.dueAt,
+        repeatRule: payload.repeatRule,
+        status: 'pending',
+        sendWhatsapp: payload.sendWhatsapp,
+        waStatus: payload.sendWhatsapp ? 'pending' : 'none',
+        waError: '',
+        notifiedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } else if (sessionRef.current) {
+      const res = await createReminderApi(serverUrlRef.current, sessionRef.current.token, {
+        title: payload.title,
+        notes: payload.notes,
+        dueAt: payload.dueAt,
+        repeatRule: payload.repeatRule,
+        sendWhatsapp: payload.sendWhatsapp,
+      });
+      created = res.reminder;
+    } else {
+      created = {
+        id: makeId('rem'),
+        title: payload.title,
+        notes: payload.notes,
+        dueAt: payload.dueAt,
+        repeatRule: payload.repeatRule,
+        status: 'pending',
+        sendWhatsapp: payload.sendWhatsapp,
+        waStatus: payload.sendWhatsapp ? 'pending' : 'none',
+        waError: '',
+        notifiedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+
+    const next = [created, ...remindersRef.current];
+    setReminders(next);
+    await setKv('reminders', next);
+
+    if (payload.saveToInbox) {
+      const timeLabel = new Date(payload.dueAt).toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      await appendToInbox(
+        {
+          id: makeId('blk'),
+          type: 'todo',
+          checked: false,
+          content: `${payload.title} (Jadwal: ${timeLabel})`,
+        },
+        false
+      );
+    }
+
+    announce('Pengingat tugas disimpan.');
+  };
+
+  const handleUpdateReminder = async (id: string, patch: Partial<ReminderItem>) => {
+    let updated: ReminderItem | null = null;
+    if (sessionRef.current && isSupabaseEnabled()) {
+      updated = await sbUpdateReminder(sessionRef.current.user.id, id, patch);
+    } else if (sessionRef.current) {
+      const res = await updateReminderApi(serverUrlRef.current, sessionRef.current.token, id, patch);
+      updated = res.reminder;
+    }
+    const next = remindersRef.current.map((r) => {
+      if (r.id !== id) return r;
+      return updated || { ...r, ...patch, updatedAt: Date.now() };
+    });
+    setReminders(next);
+    await setKv('reminders', next);
+    if (dueAlert?.reminder.id === id) setDueAlert(null);
+  };
+
+  const handleDeleteReminder = async (id: string) => {
+    if (sessionRef.current && isSupabaseEnabled()) {
+      await sbDeleteReminder(sessionRef.current.user.id, id).catch(() => {});
+    } else if (sessionRef.current) {
+      await deleteReminderApi(serverUrlRef.current, sessionRef.current.token, id).catch(() => {});
+    }
+    const next = remindersRef.current.filter((r) => r.id !== id);
+    setReminders(next);
+    await setKv('reminders', next);
+    if (dueAlert?.reminder.id === id) setDueAlert(null);
+  };
+
+  const handleRetryReminderWa = async (id: string) => {
+    if (!sessionRef.current) return;
+    if (isSupabaseEnabled()) {
+      await sbInvokeWhatsappDispatch('send_reminder', id);
+      const list = await sbListReminders(sessionRef.current.user.id);
+      setReminders(list);
+      await setKv('reminders', list);
+      announce('Pesan WhatsApp dikirim ulang.');
+      return;
+    }
+    const res = await retryReminderWaApi(serverUrlRef.current, sessionRef.current.token, id);
+    const next = remindersRef.current.map((r) => (r.id === id ? res.reminder : r));
+    setReminders(next);
+    await setKv('reminders', next);
+    announce('Pesan WhatsApp dikirim ulang.');
+  };
+
+  const handleUpdateFlashcardReview = async (rev: FlashcardReviewState) => {
+    const next = { ...flashcardReviews, [rev.cardKey]: rev };
+    setFlashcardReviews(next);
+    await setKv('flashcardReviews', next);
+  };
+
+  const handleAddSampleToggle = async () => {
+    if (!activeSheet || isLockedInView) return;
+    const toggleBlock: Block = {
+      id: makeId('blk'),
+      type: 'toggle',
+      content: 'Tulis pertanyaan latihan di judul lipatan ini',
+      collapsed: false,
+      detail: 'Tulis jawaban di bagian isi lipatan agar muncul di Kartu Hafalan.',
+    };
+    await handleUpdateActiveSheet({
+      activeView: 'doc',
+      blocks: [...activeSheet.blocks, toggleBlock],
+    });
+    announce('Blok lipat contoh ditambahkan.');
+  };
+
+  const handleRecordFocusMinutes = async (minutes: number) => {
+    if (!activeSheet) return;
+    await handleUpdateActiveSheet({ focusMinutes: (activeSheet.focusMinutes || 0) + minutes });
+  };
+
+  const handleDuplicateActive = async () => {
+    if (!activeSheet) return;
+    const now = Date.now();
+    const copy: Sheet = {
+      ...activeSheet,
+      id: makeId('sht'),
+      title: `${activeSheet.title || 'Tanpa Judul'} (Salinan)`,
+      pinned: false,
+      locked: false,
+      encryptedBlob: null,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+    await persistSheetUpdate(copy);
+    setActiveSheetId(copy.id);
+    announce('Lembar berhasil diduplikasi.');
+  };
+
+  const handleMoveToTrash = async () => {
+    if (!rawActiveSheet) return;
+    const now = Date.now();
+    const trashed: Sheet = { ...rawActiveSheet, deletedAt: now, updatedAt: now };
+    await persistSheetUpdate(trashed);
+    const nextAlive = sheets.find((s) => s.id !== rawActiveSheet.id && s.deletedAt === null);
+    setActiveSheetId(nextAlive?.id || null);
+    announce('Lembar dipindahkan ke Tempat Sampah.');
+  };
+
+  const handleRestoreSheet = async () => {
+    if (!rawActiveSheet) return;
+    await persistSheetUpdate({ ...rawActiveSheet, deletedAt: null, updatedAt: Date.now() });
+    announce('Lembar dipulihkan.');
+  };
+
+  const handlePermanentDelete = async () => {
+    if (!rawActiveSheet) return;
+    const idToRemove = rawActiveSheet.id;
+    const nextList = sheets.filter((s) => s.id !== idToRemove);
+    setSheets(nextList);
+    await deleteSheetRecord(idToRemove);
+    const remainingPending = pendingIds.filter((id) => id !== idToRemove);
+    setPendingIds(remainingPending);
+    await setKv('pendingIds', remainingPending);
+    const nextAlive = nextList.find((s) => s.deletedAt === null);
+    setActiveSheetId(nextAlive?.id || nextList[0]?.id || null);
+    announce('Lembar dihapus permanen dari perangkat ini.');
+  };
+
+  const handleOpenOrCreateWikiLink = async (targetTitle: string) => {
+    const clean = targetTitle.trim();
+    if (!clean) return;
+    const existing = sheets.find(
+      (s) => s.deletedAt === null && s.title.trim().toLowerCase() === clean.toLowerCase()
+    );
+    if (existing) {
+      setActiveSheetId(existing.id);
+      return;
+    }
+    await handleCreateDoc(activeSheet?.id || null, clean);
+    announce(`Lembar baru "${clean}" dibuat.`);
+  };
+
+  const handleExportJson = () => {
+    const payload = JSON.stringify(
+      { exportedAt: new Date().toISOString(), app: 'Jilid', sheets },
+      null,
+      2
+    );
+    downloadTextFile(
+      `jilid-cadangan-${new Date().toISOString().slice(0, 10)}.json`,
+      payload,
+      'application/json;charset=utf-8'
+    );
+    announce('Cadangan JSON diunduh.');
+  };
+
+  const handleImportFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const imported: Sheet[] = [];
+
+    for (const file of Array.from(files)) {
+      const text = await file.text();
+      if (file.name.toLowerCase().endsWith('.json')) {
+        try {
+          const parsed = JSON.parse(text) as { sheets?: Sheet[] } | Sheet[];
+          const list = Array.isArray(parsed)
+            ? parsed
+            : Array.isArray(parsed.sheets)
+            ? parsed.sheets
+            : [];
+          for (const item of list) {
+            if (item && typeof item.id === 'string' && typeof item.title === 'string') {
+              imported.push({ ...item, updatedAt: Date.now() });
+            }
+          }
+        } catch {
+          announce(`Gagal membaca berkas JSON: ${file.name}`);
+        }
+      } else {
+        imported.push(markdownToSheet(file.name, text));
+      }
+    }
+
+    if (imported.length > 0) {
+      await putManySheets(imported);
+      setSheets((prev) => {
+        const map = new Map(prev.map((s) => [s.id, s]));
+        for (const s of imported) map.set(s.id, s);
+        return Array.from(map.values());
+      });
+      setActiveSheetId(imported[0].id);
+      for (const s of imported) await queueSyncForSheet(s.id);
+      announce(`${imported.length} lembar berhasil diimpor.`);
+    }
+  };
+
+  const handleToggleTheme = async () => {
+    const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
+    await setKv('theme', next);
+  };
+
+  const handleSaveServerUrl = async (rawUrl: string) => {
+    const normalized = normalizeServerUrl(rawUrl);
+    setServerUrl(normalized);
+    await setKv('serverUrl', normalized);
+  };
+
+  const completeSessionLogin = async (auth: AuthSession, url: string, msg: string) => {
+    setSession(auth);
+    await setKv('authSession', auth);
+    setLastSyncAt(0);
+    await setKv('lastSyncAt', 0);
+    const allIds = sheetsRef.current.map((s) => s.id);
+    setPendingIds(allIds);
+    await setKv('pendingIds', allIds);
+    await runFullSync(auth, url);
+    announce(msg);
+  };
+
+  const handleLogin = async (email: string, password: string) => {
+    const url = serverUrlRef.current;
+    const auth = isSupabaseEnabled()
+      ? await sbLogin(email, password)
+      : await loginAccount(url, { email, password });
+    await completeSessionLogin(auth, url, `Masuk sebagai ${auth.user.name}.`);
+  };
+
+  const handleRegister = async (name: string, email: string, password: string) => {
+    const url = serverUrlRef.current;
+    if (isSupabaseEnabled()) {
+      const res = await sbRegister(name, email, password);
+      if (res.needsEmailConfirm || !res.session) {
+        announce('Pendaftaran dibuat. Cek email konfirmasi Anda lalu masuk.');
+        return;
+      }
+      await completeSessionLogin(res.session, url, `Akun ${res.session.user.name} dibuat dan disinkronkan.`);
+      return;
+    }
+    const auth = await registerAccount(url, { name, email, password });
+    await completeSessionLogin(auth, url, `Akun ${auth.user.name} dibuat dan disinkronkan.`);
+  };
+
+  const handleGoogleTokenLogin = async (idToken: string) => {
+    if (isSupabaseEnabled()) {
+      await sbLoginGoogle();
+      return;
+    }
+    const url = serverUrlRef.current;
+    const auth = await loginWithGoogleToken(url, idToken);
+    await completeSessionLogin(auth, url, `Masuk lewat Google sebagai ${auth.user.name}.`);
+  };
+
+  const handleUserUpdated = async (updatedUser: AuthUser) => {
+    if (!sessionRef.current) return;
+    const nextSess: AuthSession = { ...sessionRef.current, user: updatedUser };
+    setSession(nextSess);
+    await setKv('authSession', nextSess);
+  };
+
+  const handleLogout = async () => {
+    const current = sessionRef.current;
+    if (isSupabaseEnabled()) {
+      await sbLogout().catch(() => {});
+    } else if (current) {
+      await logoutAccount(serverUrlRef.current, current.token).catch(() => {});
+    }
+    setSession(null);
+    await setKv('authSession', null);
+    setLastSyncAt(0);
+    await setKv('lastSyncAt', 0);
+    setSyncStatus('local');
+    announce('Keluar dari akun sinkronisasi. Data lokal tetap tersimpan.');
+  };
+
+  const handleToggleRail = () => {
+    if (isCompactViewport) {
+      setDrawerOpenMobile((v) => !v);
+    } else {
+      setRailCollapsedDesktop((v) => !v);
+    }
+  };
+
+  const pendingReminderCount = reminders.filter((r) => r.status !== 'done').length;
+
+  const isWideCanvas =
+    activeSheet !== null &&
+    !isLockedInView &&
+    (activeSheet.activeView === 'table' ||
+      activeSheet.activeView === 'board' ||
+      activeSheet.activeView === 'calendar');
+
+  return (
+    <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Lewati ke isi utama
+      </a>
+
+      {!zenMode ? (
+        <TopBar
+          railOpen={isCompactViewport ? drawerOpenMobile : !railCollapsedDesktop}
+          onToggleRail={handleToggleRail}
+          inspectorOpen={inspectorOpen}
+          onToggleInspector={() => setInspectorOpen((v) => !v)}
+          onOpenSearch={() => setPaletteOpen(true)}
+          onOpenTemplates={() => setTemplateModalOpen(true)}
+          onOpenReminders={() => setReminderModalOpen(true)}
+          pendingReminderCount={pendingReminderCount}
+          onOpenFocus={() => setFocusModalOpen(true)}
+          onOpenSync={() => setSyncModalOpen(true)}
+          syncStatus={syncStatus}
+          pendingCount={pendingIds.length}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+        />
+      ) : (
+        <div className="zen-exit-bar">
+          <button type="button" className="btn btn-sm" onClick={() => setFocusModalOpen(true)}>
+            Timer Fokus
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setZenMode(false)}>
+            Keluar Mode Sunyi
+          </button>
+        </div>
+      )}
+
+      <div
+        className={`desk-layout ${railCollapsedDesktop ? 'is-rail-collapsed' : ''} ${
+          inspectorOpen && activeSheet && !isLockedInView ? 'has-inspector' : ''
+        } ${zenMode ? 'is-zen-mode' : ''}`}
+      >
+        {!zenMode && (
+          <BinderSidebar
+            sheets={sheets}
+            activeSheetId={activeSheetId}
+            pendingReminderCount={pendingReminderCount}
+            hasAppUpdate={hasAppUpdate}
+            collapsedDesktop={railCollapsedDesktop}
+            drawerOpenMobile={drawerOpenMobile}
+            onCloseDrawerMobile={() => setDrawerOpenMobile(false)}
+            onSelectSheet={(id) => setActiveSheetId(id)}
+            onCreateDoc={(parentId) => handleCreateDoc(parentId ?? null)}
+            onCreateDatabase={handleCreateDatabase}
+            onOpenTemplates={() => setTemplateModalOpen(true)}
+            onOpenQuickCapture={() => setCaptureModalOpen(true)}
+            onOpenReminders={() => setReminderModalOpen(true)}
+            onOpenGraph={() => setGraphModalOpen(true)}
+            onOpenFlashcards={() => setFlashcardModalOpen(true)}
+            onOpenFocus={() => setFocusModalOpen(true)}
+            onOpenUpdates={() => setUpdateModalOpen(true)}
+            onExportJson={handleExportJson}
+            onImportFiles={handleImportFiles}
+          />
+        )}
+
+        <main id="main-content" className="folio-main" tabIndex={-1}>
+          <div className={`folio-container ${isWideCanvas ? 'is-wide' : ''}`}>
+            {hasAppUpdate && !dismissedUpdateBanner && (
+              <div className="update-banner" role="region" aria-label="Pembaruan tersedia">
+                <span>Pembaruan aplikasi Jilid tersedia tanpa perlu menghapus data.</span>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => applySwUpdateAndReload()}
+                  >
+                    Perbarui Sekarang
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setUpdateModalOpen(true)}
+                  >
+                    Detail
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setDismissedUpdateBanner(true)}
+                  >
+                    Nanti
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {dueAlert && (
+              <div className="due-banner" role="alert">
+                <div>
+                  <strong>Pengingat Jatuh Tempo: {dueAlert.reminder.title}</strong>
+                  {dueAlert.reminder.notes && (
+                    <div className="account-sub">{dueAlert.reminder.notes}</div>
+                  )}
+                  {dueAlert.waText && <div className="account-sub">{dueAlert.waText}</div>}
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      handleUpdateReminder(dueAlert.reminder.id, {
+                        status: 'pending',
+                        dueAt: Date.now() + 10 * 60 * 1000,
+                        waStatus: dueAlert.reminder.sendWhatsapp ? 'pending' : 'none',
+                      })
+                    }
+                  >
+                    Tunda 10m
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => handleUpdateReminder(dueAlert.reminder.id, { status: 'done' })}
+                  >
+                    Tandai Selesai
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setDueAlert(null)}
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {loading ? (
+              <section className="empty-studio" aria-busy="true">
+                <h1>Memuat ruang kerja lokal...</h1>
+                <p>Membaca lembar catatan dan basis data dari penyimpanan perangkat.</p>
+              </section>
+            ) : loadError ? (
+              <section className="empty-studio" role="alert">
+                <h1>Penyimpanan lokal gagal dibuka</h1>
+                <p>{loadError}</p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => window.location.reload()}
+                >
+                  Muat Ulang Aplikasi
+                </button>
+              </section>
+            ) : !activeSheet ? (
+              <EmptyWorkspace
+                onCreateDoc={() => handleCreateDoc(null)}
+                onCreateDatabase={handleCreateDatabase}
+                onOpenTemplates={() => setTemplateModalOpen(true)}
+                onLoadStarter={handleLoadStarter}
+              />
+            ) : isLockedInView ? (
+              <SheetLockView title={activeSheet.title} onUnlock={handleUnlockActiveSheet} />
+            ) : (
+              <>
+                {activeSheet.deletedAt !== null && (
+                  <div className="trash-banner" role="region" aria-label="Pemberitahuan tempat sampah">
+                    <span>Lembar ini berada di Tempat Sampah.</span>
+                    <div className="trash-banner-actions">
+                      <button type="button" className="btn btn-sm" onClick={handleRestoreSheet}>
+                        Pulihkan Lembar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={handlePermanentDelete}
+                      >
+                        Hapus Permanen
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <SheetHeader
+                  sheet={activeSheet}
+                  allSheets={sheets}
+                  hasEncryption={Boolean(activeSheet.locked)}
+                  onSelectSheet={(id) => setActiveSheetId(id)}
+                  onUpdateSheet={handleUpdateActiveSheet}
+                  onDuplicate={handleDuplicateActive}
+                  onExportMarkdown={() => {
+                    downloadTextFile(
+                      `${(activeSheet.title || 'lembar').replace(/[^\w-]+/g, '_')}.md`,
+                      sheetToMarkdown(activeSheet)
+                    );
+                    announce('Berkas Markdown diunduh.');
+                  }}
+                  onMoveToTrash={handleMoveToTrash}
+                  onOpenLockModal={() => setLockModalOpen(true)}
+                  onLockNow={handleLockNow}
+                />
+
+                {activeSheet.activeView === 'doc' ? (
+                  <BlockEditor
+                    blocks={activeSheet.blocks}
+                    allSheets={sheets}
+                    focusedBlockId={focusedBlockId}
+                    onFocusBlock={setFocusedBlockId}
+                    onChangeBlocks={handleChangeBlocks}
+                    onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
+                    onAnnounce={announce}
+                  />
+                ) : (
+                  <DatabaseView sheet={activeSheet} onUpdateDatabase={handleUpdateDatabase} />
+                )}
+              </>
+            )}
+          </div>
+        </main>
+
+        {!zenMode && inspectorOpen && activeSheet && !isLockedInView && (
+          <InspectorPanel
+            sheet={activeSheet}
+            allSheets={sheets}
+            isEncrypted={Boolean(activeSheet.locked)}
+            onSelectSheet={(id) => setActiveSheetId(id)}
+            onCreateChildSheet={() => handleCreateDoc(activeSheet.id, 'Sub-Lembar Baru')}
+            onFocusBlock={setFocusedBlockId}
+            onSaveSnapshot={handleSaveSnapshot}
+            onRestoreSnapshot={handleRestoreSnapshot}
+            onOpenLockModal={() => setLockModalOpen(true)}
+          />
+        )}
+      </div>
+
+      {!zenMode && (
+        <MobileBottomNav
+          drawerOpen={drawerOpenMobile}
+          syncOpen={syncModalOpen}
+          onOpenDrawer={() => setDrawerOpenMobile(true)}
+          onFocusCanvas={() => {
+            setDrawerOpenMobile(false);
+            setSyncModalOpen(false);
+            document.getElementById('main-content')?.focus();
+          }}
+          onQuickCreate={() => setReminderModalOpen(true)}
+          onOpenSync={() => setSyncModalOpen(true)}
+        />
+      )}
+
+      <CommandPalette
+        open={paletteOpen}
+        sheets={sheets}
+        onClose={() => setPaletteOpen(false)}
+        onSelectSheet={(id) => setActiveSheetId(id)}
+        onCreateDoc={() => handleCreateDoc(null)}
+        onCreateDatabase={handleCreateDatabase}
+        onOpenTemplates={() => setTemplateModalOpen(true)}
+        onOpenQuickCapture={() => setCaptureModalOpen(true)}
+        onOpenReminders={() => setReminderModalOpen(true)}
+        onOpenGraph={() => setGraphModalOpen(true)}
+        onOpenFlashcards={() => setFlashcardModalOpen(true)}
+        onOpenFocus={() => setFocusModalOpen(true)}
+        onOpenUpdates={() => setUpdateModalOpen(true)}
+      />
+
+      <TemplateGalleryModal
+        open={templateModalOpen}
+        onClose={() => setTemplateModalOpen(false)}
+        onUseTemplate={handleUseTemplate}
+      />
+
+      <KnowledgeGraphModal
+        open={graphModalOpen}
+        sheets={sheets}
+        activeSheetId={activeSheetId}
+        onClose={() => setGraphModalOpen(false)}
+        onSelectSheet={(id) => setActiveSheetId(id)}
+      />
+
+      <FocusTimerModal
+        open={focusModalOpen}
+        activeSheet={activeSheet}
+        zenMode={zenMode}
+        onToggleZenMode={() => setZenMode((v) => !v)}
+        onRecordMinutes={handleRecordFocusMinutes}
+        onClose={() => setFocusModalOpen(false)}
+      />
+
+      <FlashcardModal
+        open={flashcardModalOpen}
+        sheets={sheets}
+        activeSheet={activeSheet}
+        reviews={flashcardReviews}
+        onUpdateReview={handleUpdateFlashcardReview}
+        onAddSampleToggle={handleAddSampleToggle}
+        onClose={() => setFlashcardModalOpen(false)}
+      />
+
+      <QuickCaptureModal
+        open={captureModalOpen}
+        activeSheet={activeSheet}
+        onCapture={handleQuickCapture}
+        onClose={() => setCaptureModalOpen(false)}
+      />
+
+      <QuickReminderModal
+        open={reminderModalOpen}
+        onClose={() => setReminderModalOpen(false)}
+        reminders={reminders}
+        serverUrl={serverUrl}
+        token={session?.token || null}
+        userId={session?.user.id || null}
+        onCreateReminder={handleCreateReminder}
+        onUpdateReminder={handleUpdateReminder}
+        onDeleteReminder={handleDeleteReminder}
+        onRetryWa={handleRetryReminderWa}
+      />
+
+      <UpdateModal
+        open={updateModalOpen}
+        onClose={() => setUpdateModalOpen(false)}
+        serverUrl={serverUrl}
+      />
+
+      <LockSetupModal
+        open={lockModalOpen}
+        isCurrentlyEncrypted={Boolean(activeSheet?.locked)}
+        onClose={() => setLockModalOpen(false)}
+        onEncryptWithPassphrase={handleEncryptActiveSheet}
+        onRemoveLock={handleRemoveLockPermanently}
+      />
+
+      <SyncModal
+        open={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        serverUrl={serverUrl}
+        onSaveServerUrl={handleSaveServerUrl}
+        user={session?.user || null}
+        token={session?.token || null}
+        syncStatus={syncStatus}
+        wsConnected={wsConnected}
+        pendingCount={pendingIds.length}
+        lastSyncAt={lastSyncAt}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        onGoogleTokenLogin={handleGoogleTokenLogin}
+        onUserUpdated={handleUserUpdated}
+        onLogout={handleLogout}
+        onSyncNow={() => runFullSync()}
+      />
+
+      <div aria-live="polite" aria-atomic="true">
+        {toastMsg && <div className="toast-banner">{toastMsg}</div>}
+      </div>
+    </div>
+  );
+};
+
+export default App;

@@ -1,0 +1,570 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { extractWikiLinks, makeId } from '../lib/markdown';
+import type { Block, BlockType, Sheet } from '../types/workspace';
+
+interface BlockEditorProps {
+  blocks: Block[];
+  allSheets: Sheet[];
+  focusedBlockId: string | null;
+  onFocusBlock: (id: string) => void;
+  onChangeBlocks: (blocks: Block[]) => void;
+  onOpenOrCreateWikiLink: (title: string) => void;
+  onAnnounce: (msg: string) => void;
+}
+
+const BLOCK_OPTIONS: Array<{ type: BlockType; label: string; hint: string }> = [
+  { type: 'paragraph', label: 'Paragraf', hint: 'teks biasa' },
+  { type: 'h1', label: 'Judul Besar', hint: '# h1' },
+  { type: 'h2', label: 'Subjudul', hint: '## h2' },
+  { type: 'h3', label: 'Bagian Kecil', hint: '### h3' },
+  { type: 'todo', label: 'Daftar Tugas', hint: '[] ceklis' },
+  { type: 'bullet', label: 'Daftar Poin', hint: '- butir' },
+  { type: 'number', label: 'Daftar Bernomor', hint: '1. urut' },
+  { type: 'callout', label: 'Kotak Sorotan', hint: 'catatan' },
+  { type: 'quote', label: 'Kutipan', hint: '> kutip' },
+  { type: 'code', label: 'Blok Kode', hint: '``` kode' },
+  { type: 'toggle', label: 'Bagian Lipat', hint: 'toggle' },
+  { type: 'divider', label: 'Garis Pemisah', hint: '---' },
+];
+
+function autoResizeTextarea(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.max(el.scrollHeight, 28)}px`;
+}
+
+export const BlockEditor: React.FC<BlockEditorProps> = ({
+  blocks,
+  allSheets,
+  focusedBlockId,
+  onFocusBlock,
+  onChangeBlocks,
+  onOpenOrCreateWikiLink,
+  onAnnounce,
+}) => {
+  const [slashBlockId, setSlashBlockId] = useState<string | null>(null);
+  const [slashQuery, setSlashQuery] = useState('');
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+
+  const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+
+  useEffect(() => {
+    for (const b of blocks) {
+      autoResizeTextarea(textareaRefs.current[b.id] || null);
+    }
+  }, [blocks]);
+
+  const filteredSlash = BLOCK_OPTIONS.filter((opt) => {
+    const q = slashQuery.toLowerCase();
+    return opt.label.toLowerCase().includes(q) || opt.hint.toLowerCase().includes(q) || opt.type.includes(q);
+  });
+
+  const focusEditor = (id: string) => {
+    onFocusBlock(id);
+    requestAnimationFrame(() => {
+      textareaRefs.current[id]?.focus();
+    });
+  };
+
+  const updateBlock = (id: string, patch: Partial<Block>) => {
+    onChangeBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  };
+
+  const insertBlockAfter = (afterId: string | null, type: BlockType = 'paragraph') => {
+    const fresh: Block = {
+      id: makeId('blk'),
+      type,
+      content: '',
+      checked: type === 'todo' ? false : undefined,
+      language: type === 'code' ? 'javascript' : undefined,
+      collapsed: type === 'toggle' ? false : undefined,
+      detail: type === 'toggle' ? '' : undefined,
+    };
+
+    if (!afterId) {
+      const next = [...blocks, fresh];
+      onChangeBlocks(next);
+      focusEditor(fresh.id);
+      return;
+    }
+
+    const idx = blocks.findIndex((b) => b.id === afterId);
+    const next = [...blocks];
+    next.splice(idx + 1, 0, fresh);
+    onChangeBlocks(next);
+    focusEditor(fresh.id);
+  };
+
+  const moveBlock = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= blocks.length) return;
+    const next = [...blocks];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    onChangeBlocks(next);
+    focusEditor(moved.id);
+  };
+
+  const removeBlock = (id: string) => {
+    if (blocks.length <= 1) {
+      updateBlock(id, { type: 'paragraph', content: '', checked: false, detail: '' });
+      return;
+    }
+    const idx = blocks.findIndex((b) => b.id === id);
+    const next = blocks.filter((b) => b.id !== id);
+    onChangeBlocks(next);
+    const neighbor = next[Math.max(0, idx - 1)];
+    if (neighbor) focusEditor(neighbor.id);
+  };
+
+  const applyBlockType = (id: string, type: BlockType, stripSlash = false) => {
+    onChangeBlocks(
+      blocks.map((b) => {
+        if (b.id !== id) return b;
+        return {
+          ...b,
+          type,
+          content: stripSlash ? '' : b.content,
+          checked: type === 'todo' ? Boolean(b.checked) : undefined,
+          language: type === 'code' ? b.language || 'javascript' : undefined,
+          collapsed: type === 'toggle' ? false : undefined,
+          detail: type === 'toggle' ? b.detail || '' : undefined,
+        };
+      })
+    );
+    setSlashBlockId(null);
+    setSlashQuery('');
+    setSlashIndex(0);
+    if (type !== 'divider') {
+      focusEditor(id);
+    }
+  };
+
+  const handleTextChange = (block: Block, value: string) => {
+    // Convert common markdown shortcuts automatically when typed at line start.
+    if (block.type === 'paragraph') {
+      if (value === '# ') return applyBlockType(block.id, 'h1', true);
+      if (value === '## ') return applyBlockType(block.id, 'h2', true);
+      if (value === '### ') return applyBlockType(block.id, 'h3', true);
+      if (value === '- ' || value === '* ') return applyBlockType(block.id, 'bullet', true);
+      if (value === '1. ') return applyBlockType(block.id, 'number', true);
+      if (value === '[] ') return applyBlockType(block.id, 'todo', true);
+      if (value === '> ') return applyBlockType(block.id, 'quote', true);
+      if (value === '---') return applyBlockType(block.id, 'divider', true);
+    }
+
+    if (value.startsWith('/')) {
+      setSlashBlockId(block.id);
+      setSlashQuery(value.slice(1));
+      setSlashIndex(0);
+    } else if (slashBlockId === block.id) {
+      setSlashBlockId(null);
+      setSlashQuery('');
+    }
+
+    updateBlock(block.id, { content: value });
+  };
+
+  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, block: Block) => {
+    if (slashBlockId === block.id && filteredSlash.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSlashIndex((i) => (i + 1) % filteredSlash.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSlashIndex((i) => (i - 1 + filteredSlash.length) % filteredSlash.length);
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const chosen = filteredSlash[slashIndex] || filteredSlash[0];
+        if (chosen) applyBlockType(block.id, chosen.type, true);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSlashBlockId(null);
+        return;
+      }
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey && block.type !== 'code') {
+      e.preventDefault();
+      const continueList: BlockType =
+        block.type === 'bullet' || block.type === 'number' || block.type === 'todo'
+          ? block.type
+          : 'paragraph';
+      if (
+        (block.type === 'bullet' || block.type === 'number' || block.type === 'todo') &&
+        block.content.trim() === ''
+      ) {
+        updateBlock(block.id, { type: 'paragraph' });
+      } else {
+        insertBlockAfter(block.id, continueList);
+      }
+      return;
+    }
+
+    if (e.key === 'Backspace' && block.content === '' && blocks.length > 1) {
+      e.preventDefault();
+      removeBlock(block.id);
+    }
+  };
+
+  const todoBlocks = blocks.filter((b) => b.type === 'todo');
+  const todoDoneCount = todoBlocks.filter((b) => b.checked).length;
+
+  let numberedCounter = 0;
+
+  return (
+    <div>
+      {todoBlocks.length > 0 && (
+        <div className="todo-summary">
+          <span>Progres daftar tugas di lembar ini</span>
+          <strong>
+            {todoDoneCount} dari {todoBlocks.length} selesai
+          </strong>
+        </div>
+      )}
+
+      <div className="block-list">
+        {blocks.map((block, index) => {
+          if (block.type === 'number') numberedCounter += 1;
+          else numberedCounter = 0;
+
+          const isFocused = focusedBlockId === block.id;
+          const wikiLinks = extractWikiLinks(block.content);
+
+          const textClass = [
+            'block-textarea',
+            block.type === 'h1' ? 'block-textarea--h1' : '',
+            block.type === 'h2' ? 'block-textarea--h2' : '',
+            block.type === 'h3' ? 'block-textarea--h3' : '',
+            block.type === 'todo' && block.checked ? 'block-textarea--done' : '',
+            block.type === 'code' ? 'block-code-textarea' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+
+          return (
+            <div
+              key={block.id}
+              id={`block-${block.id}`}
+              className={`block-row ${isFocused ? 'is-focused' : ''} ${
+                dragOverIndex === index ? 'is-drag-over' : ''
+              }`}
+              draggable
+              onDragStart={() => setDragIndex(index)}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOverIndex(index);
+              }}
+              onDrop={() => {
+                if (dragIndex !== null && dragIndex !== index) {
+                  const next = [...blocks];
+                  const [moved] = next.splice(dragIndex, 1);
+                  next.splice(index, 0, moved);
+                  onChangeBlocks(next);
+                }
+                setDragIndex(null);
+                setDragOverIndex(null);
+              }}
+              onDragEnd={() => {
+                setDragIndex(null);
+                setDragOverIndex(null);
+              }}
+              onClick={() => onFocusBlock(block.id)}
+            >
+              <div className="block-toolbar">
+                <label htmlFor={`type-${block.id}`} className="sr-only">
+                  Jenis blok {index + 1}
+                </label>
+                <select
+                  id={`type-${block.id}`}
+                  className="block-type-select"
+                  value={block.type}
+                  onChange={(e) => applyBlockType(block.id, e.target.value as BlockType)}
+                >
+                  {BLOCK_OPTIONS.map((opt) => (
+                    <option key={opt.type} value={opt.type}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={index === 0}
+                  aria-label={`Pindahkan blok ${index + 1} ke atas`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    moveBlock(index, -1);
+                  }}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={index === blocks.length - 1}
+                  aria-label={`Pindahkan blok ${index + 1} ke bawah`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    moveBlock(index, 1);
+                  }}
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    insertBlockAfter(block.id, 'paragraph');
+                  }}
+                >
+                  + Bawah
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    removeBlock(block.id);
+                  }}
+                >
+                  Hapus
+                </button>
+              </div>
+
+              {block.type === 'divider' ? (
+                <hr className="block-divider" />
+              ) : block.type === 'code' ? (
+                <div className="block-code-box">
+                  <div className="block-code-head">
+                    <label htmlFor={`lang-${block.id}`} className="sr-only">
+                      Bahasa kode
+                    </label>
+                    <select
+                      id={`lang-${block.id}`}
+                      className="block-type-select"
+                      value={block.language || 'javascript'}
+                      onChange={(e) => updateBlock(block.id, { language: e.target.value })}
+                    >
+                      <option value="javascript">JavaScript</option>
+                      <option value="typescript">TypeScript</option>
+                      <option value="python">Python</option>
+                      <option value="sql">SQL</option>
+                      <option value="html">HTML / CSS</option>
+                      <option value="text">Teks</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(block.content);
+                          onAnnounce('Blok kode disalin ke papan klip.');
+                        } catch {
+                          onAnnounce('Gagal menyalin otomatis. Silakan salin manual.');
+                        }
+                      }}
+                    >
+                      Salin kode
+                    </button>
+                  </div>
+                  <textarea
+                    ref={(el) => {
+                      textareaRefs.current[block.id] = el;
+                    }}
+                    className={textClass}
+                    rows={3}
+                    value={block.content}
+                    placeholder="Tulis cuplikan kode..."
+                    aria-label="Isi blok kode"
+                    onFocus={() => onFocusBlock(block.id)}
+                    onChange={(e) => {
+                      autoResizeTextarea(e.target);
+                      handleTextChange(block, e.target.value);
+                    }}
+                    onKeyDown={(e) => handleTextareaKeyDown(e, block)}
+                  />
+                </div>
+              ) : (
+                <div
+                  className={
+                    block.type === 'callout'
+                      ? 'block-callout'
+                      : block.type === 'quote'
+                      ? 'block-quote'
+                      : ''
+                  }
+                >
+                  <div className="block-content-wrap">
+                    {block.type === 'todo' && (
+                      <input
+                        type="checkbox"
+                        className="block-checkbox"
+                        checked={Boolean(block.checked)}
+                        aria-label={`Tandai tugas selesai: ${block.content || 'tugas tanpa judul'}`}
+                        onChange={(e) => updateBlock(block.id, { checked: e.target.checked })}
+                      />
+                    )}
+                    {block.type === 'bullet' && (
+                      <span className="block-prefix" aria-hidden="true">
+                        •
+                      </span>
+                    )}
+                    {block.type === 'number' && (
+                      <span className="block-prefix" aria-hidden="true">
+                        {numberedCounter}.
+                      </span>
+                    )}
+                    {block.type === 'toggle' && (
+                      <button
+                        type="button"
+                        className="block-toggle-btn"
+                        aria-expanded={!block.collapsed}
+                        aria-label={block.collapsed ? 'Buka isi lipatan' : 'Tutup isi lipatan'}
+                        onClick={() => updateBlock(block.id, { collapsed: !block.collapsed })}
+                      >
+                        {block.collapsed ? '▸' : '▾'}
+                      </button>
+                    )}
+
+                    <textarea
+                      ref={(el) => {
+                        textareaRefs.current[block.id] = el;
+                      }}
+                      className={textClass}
+                      rows={1}
+                      value={block.content}
+                      aria-label={`Blok ${block.type} nomor ${index + 1}`}
+                      placeholder={
+                        block.type === 'paragraph'
+                          ? "Tulis di sini, atau ketik '/' untuk perintah..."
+                          : block.type === 'toggle'
+                          ? 'Judul bagian yang bisa dilipat...'
+                          : 'Tulis isi blok...'
+                      }
+                      onFocus={() => onFocusBlock(block.id)}
+                      onChange={(e) => {
+                        autoResizeTextarea(e.target);
+                        handleTextChange(block, e.target.value);
+                      }}
+                      onKeyDown={(e) => handleTextareaKeyDown(e, block)}
+                    />
+                  </div>
+
+                  {block.type === 'toggle' && !block.collapsed && (
+                    <div className="block-toggle-detail">
+                      <label htmlFor={`toggle-detail-${block.id}`} className="sr-only">
+                        Isi detail lipatan
+                      </label>
+                      <textarea
+                        id={`toggle-detail-${block.id}`}
+                        className="block-textarea"
+                        rows={2}
+                        value={block.detail || ''}
+                        placeholder="Isi tersembunyi di dalam lipatan..."
+                        onChange={(e) => {
+                          autoResizeTextarea(e.target);
+                          updateBlock(block.id, { detail: e.target.value });
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {wikiLinks.length > 0 && (
+                <div className="wikilink-bar" aria-label="Tautan antar lembar">
+                  {wikiLinks.map((targetTitle) => {
+                    const exists = allSheets.some(
+                      (s) =>
+                        s.deletedAt === null &&
+                        s.title.trim().toLowerCase() === targetTitle.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={targetTitle}
+                        type="button"
+                        className="wikilink-pill"
+                        onClick={() => onOpenOrCreateWikiLink(targetTitle)}
+                      >
+                        {exists ? `Buka: ${targetTitle}` : `Buat lembar: ${targetTitle}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {slashBlockId === block.id && (
+                <div className="slash-menu" role="listbox" aria-label="Pilih jenis blok">
+                  <p className="slash-menu-title">Sisipkan Jenis Blok</p>
+                  {filteredSlash.length === 0 ? (
+                    <p style={{ margin: '4px 8px', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                      Tidak ada jenis blok yang cocok.
+                    </p>
+                  ) : (
+                    <ul className="slash-menu-list">
+                      {filteredSlash.map((opt, optIdx) => (
+                        <li key={opt.type}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={optIdx === slashIndex}
+                            className={`slash-option ${optIdx === slashIndex ? 'is-selected' : ''}`}
+                            onClick={() => applyBlockType(block.id, opt.type, true)}
+                          >
+                            <span>{opt.label}</span>
+                            <span className="slash-hint">{opt.hint}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="insert-block-bar">
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'paragraph')}
+        >
+          + Sisipkan Blok
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'todo')}
+        >
+          + Daftar Tugas
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'callout')}
+        >
+          + Sorotan
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => insertBlockAfter(blocks[blocks.length - 1]?.id || null, 'code')}
+        >
+          + Kode
+        </button>
+      </div>
+    </div>
+  );
+};

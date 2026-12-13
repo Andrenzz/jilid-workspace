@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "version": "1.3.0",
+  "buildNumber": 3,
+  "releaseDate": "2026-12-13",
+  "changelog": "Sinkronisasi cloud Supabase (Postgres + Realtime + Login Google), pembaruan langsung tanpa hapus aplikasi, dan WhatsApp Bot.",
+  "apkUrl": "",
+  "desktopUrl": "",
+  "otaWebSupported": true
+}
