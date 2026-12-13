@@ -33,6 +33,11 @@ import {
 } from './lib/nativeUpdater';
 import { decryptSheetPayload, encryptSheetPayload } from './lib/cryptoLock';
 import {
+  cancelDeviceReminderNotification,
+  scheduleDeviceReminderNotification,
+  sendDeviceNotification,
+} from './lib/deviceNotify';
+import {
   deleteSheetRecord,
   getAllSheets,
   getKv,
@@ -108,6 +113,7 @@ import type {
   ReminderRepeat,
   Sheet,
   SheetSnapshot,
+  SheetView,
   SyncStatus,
   ThemeMode,
 } from './types/workspace';
@@ -197,13 +203,7 @@ export const App: React.FC = () => {
   }, []);
 
   const triggerBrowserNotification = useCallback((title: string, body: string) => {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try {
-        new Notification(title, { body, icon: '/icon.svg' });
-      } catch {
-        // Ignore on environments restricting window.Notification constructor.
-      }
-    }
+    void sendDeviceNotification(title, body);
   }, []);
 
   useEffect(() => {
@@ -610,6 +610,22 @@ export const App: React.FC = () => {
 
     return () => window.clearInterval(interval);
   }, [wsConnected, triggerBrowserNotification]);
+
+  useEffect(() => {
+    const now = Date.now();
+    for (const item of reminders) {
+      if (item.status === 'pending' && item.dueAt > now) {
+        void scheduleDeviceReminderNotification(
+          item.id,
+          `Pengingat: ${item.title}`,
+          item.notes || 'Waktunya menjalankan tugas ini.',
+          item.dueAt
+        );
+      } else {
+        void cancelDeviceReminderNotification(item.id);
+      }
+    }
+  }, [reminders]);
 
   const mergeIncomingSheets = useCallback(async (incoming: Sheet[]) => {
     if (incoming.length === 0) return;
@@ -1247,10 +1263,14 @@ export const App: React.FC = () => {
     });
     setReminders(next);
     await setKv('reminders', next);
+    if (patch.status === 'done') {
+      void cancelDeviceReminderNotification(id);
+    }
     if (dueAlert?.reminder.id === id) setDueAlert(null);
   };
 
   const handleDeleteReminder = async (id: string) => {
+    void cancelDeviceReminderNotification(id);
     if (sessionRef.current && isSupabaseEnabled()) {
       await sbDeleteReminder(sessionRef.current.user.id, id).catch(() => {});
     } else if (sessionRef.current) {
@@ -1625,12 +1645,18 @@ export const App: React.FC = () => {
 
   const pendingReminderCount = reminders.filter((r) => r.status !== 'done').length;
 
+  const showDatabaseViews =
+    activeSheet !== null &&
+    (activeSheet.kind === 'database' || activeSheet.database.rows.length > 0);
+  const effectiveView: SheetView =
+    showDatabaseViews && activeSheet ? activeSheet.activeView : 'doc';
+
   const isWideCanvas =
     activeSheet !== null &&
     !isLockedInView &&
-    (activeSheet.activeView === 'table' ||
-      activeSheet.activeView === 'board' ||
-      activeSheet.activeView === 'calendar');
+    (effectiveView === 'table' ||
+      effectiveView === 'board' ||
+      effectiveView === 'calendar');
 
   if (loading) {
     return (
@@ -1898,7 +1924,7 @@ export const App: React.FC = () => {
                     onLockNow={handleLockNow}
                   />
 
-                  {activeSheet.activeView === 'doc' ? (
+                  {effectiveView === 'doc' ? (
                     isEditingSheet ? (
                       <BlockEditor
                         blocks={activeSheet.blocks}
@@ -2050,6 +2076,10 @@ export const App: React.FC = () => {
         onUpdateReminder={handleUpdateReminder}
         onDeleteReminder={handleDeleteReminder}
         onRetryWa={handleRetryReminderWa}
+        onOpenUpdates={() => {
+          setReminderModalOpen(false);
+          setUpdateModalOpen(true);
+        }}
       />
 
       <OnboardingTutorialModal

@@ -62,6 +62,7 @@ async function createWindow() {
     minWidth: 380,
     minHeight: 600,
     title: 'Jilid',
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
     backgroundColor: '#F6F1E9',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

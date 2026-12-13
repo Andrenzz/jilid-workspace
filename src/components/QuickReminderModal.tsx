@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  checkDeviceNotificationPermission,
+  requestDeviceNotificationPermission,
+  sendDeviceNotification,
+  type DeviceNotifPermission,
+} from '../lib/deviceNotify';
+import {
   isSupabaseEnabled,
   sbGetWaSettings,
   sbInvokeWhatsappDispatch,
@@ -28,6 +34,7 @@ interface QuickReminderModalProps {
   onUpdateReminder: (id: string, patch: Partial<ReminderItem>) => Promise<void>;
   onDeleteReminder: (id: string) => Promise<void>;
   onRetryWa: (id: string) => Promise<void>;
+  onOpenUpdates?: () => void;
 }
 
 function toDatetimeLocalValue(ts: number): string {
@@ -49,6 +56,7 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
   onUpdateReminder,
   onDeleteReminder,
   onRetryWa,
+  onOpenUpdates,
 }) => {
   const cloudMode = isSupabaseEnabled();
   const [tab, setTab] = useState<'tasks' | 'whatsapp'>('tasks');
@@ -70,8 +78,8 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
     updatedAt: 0,
   });
   const [waTokenDraft, setWaTokenDraft] = useState('');
-  const [notifPerm, setNotifPerm] = useState<string>(() =>
-    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  const [notifPerm, setNotifPerm] = useState<DeviceNotifPermission>(() =>
+    typeof Notification !== 'undefined' ? (Notification.permission as DeviceNotifPermission) : 'default'
   );
 
   const [busy, setBusy] = useState(false);
@@ -87,7 +95,7 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
     setErrorMsg('');
     setStatusMsg('');
     setDueLocal(toDatetimeLocalValue(Date.now() + 10 * 60 * 1000));
-    setNotifPerm(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
+    void checkDeviceNotificationPermission().then((perm) => setNotifPerm(perm));
 
     if (cloudMode && userId) {
       sbGetWaSettings(userId)
@@ -114,11 +122,28 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
   };
 
   const handleRequestNotif = async () => {
-    if (typeof Notification === 'undefined') return;
-    const perm = await Notification.requestPermission();
+    const perm = await requestDeviceNotificationPermission();
     setNotifPerm(perm);
     if (perm === 'granted') {
-      setStatusMsg('Notifikasi perangkat diaktifkan.');
+      setStatusMsg('Notifikasi perangkat aktif.');
+      await sendDeviceNotification(
+        'Notifikasi Jilid Aktif',
+        'Pengingat tugas Anda akan muncul otomatis di perangkat ini.'
+      );
+    } else if (perm === 'denied') {
+      setErrorMsg('Izin notifikasi ditolak. Aktifkan lewat Setelan aplikasi di perangkat Anda.');
+    }
+  };
+
+  const handleTestNotif = async () => {
+    const ok = await sendDeviceNotification(
+      'Uji Notifikasi Jilid',
+      'Notifikasi perangkat berfungsi dengan baik.'
+    );
+    if (ok) {
+      setStatusMsg('Notifikasi uji dikirim ke perangkat ini.');
+    } else {
+      setErrorMsg('Gagal mengirim notifikasi uji. Pastikan izin notifikasi sudah aktif.');
     }
   };
 
@@ -323,15 +348,27 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
                   {notifPerm === 'granted'
                     ? 'Aktif'
                     : notifPerm === 'denied'
-                    ? 'Diblokir browser'
+                    ? 'Diblokir (aktifkan di Setelan)'
+                    : notifPerm === 'needs_apk_update'
+                    ? 'Perlu update APK v1.7.1'
                     : notifPerm === 'unsupported'
                     ? 'Tidak didukung'
                     : 'Belum diaktifkan'}
                 </strong>
               </span>
               {notifPerm === 'default' && (
-                <button type="button" className="btn btn-sm" onClick={handleRequestNotif}>
+                <button type="button" className="btn btn-sm btn-primary" onClick={handleRequestNotif}>
                   Aktifkan Notifikasi Perangkat
+                </button>
+              )}
+              {notifPerm === 'granted' && (
+                <button type="button" className="btn btn-sm" onClick={handleTestNotif}>
+                  Uji Notifikasi
+                </button>
+              )}
+              {notifPerm === 'needs_apk_update' && onOpenUpdates && (
+                <button type="button" className="btn btn-sm btn-primary" onClick={onOpenUpdates}>
+                  Perbarui APK
                 </button>
               )}
             </div>

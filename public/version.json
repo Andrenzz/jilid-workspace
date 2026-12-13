@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "1.7.0",
-  "buildNumber": 102,
-  "nativeApkBuild": 101,
-  "releaseDate": "2026-12-13",
-  "changelog": "Tampilan lebih simpel ala Notion: sampul & ikon halaman, kustomisasi warna latar, tabel edit langsung seperti pratinjau, widget jam & fokus, galeri kartu, dan 115 template visual termasuk beasiswa & olahraga.",
+  "version": "1.7.1",
+  "buildNumber": 103,
+  "nativeApkBuild": 103,
+  "releaseDate": "2026-12-14",
+  "changelog": "Tampilan lebih modern dan rapi, perbaikan judul & tombol sampul di HP, sembunyikan tab Tabel/Papan di catatan biasa, dukungan notifikasi perangkat Android native, dan ikon aplikasi baru sesuai logo Jilid.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

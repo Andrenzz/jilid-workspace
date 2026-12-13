@@ -79,6 +79,20 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
 
   const pickerRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!isEditing) return;
+    const adjustHeight = () => {
+      const el = titleRef.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    adjustHeight();
+    window.addEventListener('resize', adjustHeight);
+    return () => window.removeEventListener('resize', adjustHeight);
+  }, [sheet.title, isEditing, sheet.id]);
 
   useEffect(() => {
     if (!pickerTab && !moreOpen) return;
@@ -132,31 +146,19 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
   };
 
   const hasCover = Boolean(sheet.coverUrl);
+  const showViewTabs = sheet.kind === 'database' || sheet.database.rows.length > 0;
 
   return (
     <header className="sheet-header">
       {hasCover && (
-        <div className="sheet-cover-banner" style={resolveCoverStyle(sheet.coverUrl)}>
-          <div className="sheet-cover-actions">
-            <button
-              type="button"
-              className="btn btn-sm sheet-cover-btn"
-              onClick={() => setPickerTab(pickerTab === 'cover' ? null : 'cover')}
-            >
-              Ubah Sampul
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm sheet-cover-btn"
-              onClick={() => onUpdateSheet({ coverUrl: '' })}
-            >
-              Hapus
-            </button>
-          </div>
-        </div>
+        <div
+          className="sheet-cover-banner"
+          style={resolveCoverStyle(sheet.coverUrl)}
+          aria-hidden="true"
+        />
       )}
 
-      <div className={`sheet-identity-row ${hasCover ? 'has-cover' : ''}`}>
+      <div className={`sheet-identity-row ${hasCover ? 'has-cover' : ''}`} ref={pickerRef}>
         {sheet.icon && (
           <button
             type="button"
@@ -169,24 +171,24 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
           </button>
         )}
 
-        <div className="sheet-customize-bar" ref={pickerRef}>
+        <div className="sheet-customize-bar">
           <button
             type="button"
-            className={`btn btn-ghost btn-sm ${pickerTab === 'icon' ? 'is-active-chip' : ''}`}
+            className={`sheet-customize-chip ${pickerTab === 'icon' ? 'is-active-chip' : ''}`}
             onClick={() => setPickerTab(pickerTab === 'icon' ? null : 'icon')}
           >
-            {sheet.icon ? 'Ubah Ikon' : '+ Ikon'}
+            {sheet.icon ? 'Ikon' : '+ Ikon'}
           </button>
           <button
             type="button"
-            className={`btn btn-ghost btn-sm ${pickerTab === 'cover' ? 'is-active-chip' : ''}`}
+            className={`sheet-customize-chip ${pickerTab === 'cover' ? 'is-active-chip' : ''}`}
             onClick={() => setPickerTab(pickerTab === 'cover' ? null : 'cover')}
           >
-            {hasCover ? 'Ganti Sampul' : '+ Sampul'}
+            {hasCover ? 'Sampul' : '+ Sampul'}
           </button>
           <button
             type="button"
-            className={`btn btn-ghost btn-sm ${pickerTab === 'bg' ? 'is-active-chip' : ''}`}
+            className={`sheet-customize-chip ${pickerTab === 'bg' ? 'is-active-chip' : ''}`}
             onClick={() => setPickerTab(pickerTab === 'bg' ? null : 'bg')}
           >
             Latar
@@ -370,12 +372,16 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
             <label htmlFor="sheet-title-field" className="sr-only">
               Judul lembar
             </label>
-            <input
+            <textarea
               id="sheet-title-field"
-              type="text"
+              ref={titleRef}
+              rows={1}
               className="sheet-title-input"
               value={sheet.title}
               placeholder="Judul lembar..."
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.preventDefault();
+              }}
               onChange={(e) => onUpdateSheet({ title: e.target.value })}
             />
           </h1>
@@ -525,23 +531,25 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
         </div>
       )}
 
-      <div className="view-tabs" role="tablist" aria-label="Mode tampilan lembar">
-        {VIEW_TABS.map((tab) => {
-          const selected = sheet.activeView === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              className="view-tab"
-              onClick={() => onUpdateSheet({ activeView: tab.id })}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {showViewTabs && (
+        <div className="view-tabs" role="tablist" aria-label="Mode tampilan lembar">
+          {VIEW_TABS.map((tab) => {
+            const selected = sheet.activeView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                className="view-tab"
+                onClick={() => onUpdateSheet({ activeView: tab.id })}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </header>
   );
 };

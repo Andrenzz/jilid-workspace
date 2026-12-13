@@ -16,6 +16,8 @@
   --status-ok-bg: #e1efe9;
   --status-err: #9e2a2b;
   --status-err-bg: #f8e4e4;
+  --shadow-card: 0 2px 10px rgba(27, 25, 23, 0.045);
+  --shadow-btn: 0 1px 2px rgba(27, 25, 23, 0.05);
   --shadow-overlay: 0 14px 36px rgba(27, 25, 23, 0.16);
 }
 
@@ -36,6 +38,8 @@
   --status-ok-bg: #1b3128;
   --status-err: #f28482;
   --status-err-bg: #3b2020;
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.25);
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
@@ -44,9 +48,9 @@
   --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', Consolas, ui-monospace, monospace;
 
-  --radius-sm: 2px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
 
   --text-h1: clamp(1.65rem, 1.35rem + 1.4vw, 2.35rem);
   --text-h2: clamp(1.25rem, 1.1rem + 0.7vw, 1.6rem);
