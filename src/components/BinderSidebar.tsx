@@ -16,6 +16,7 @@ import {
   TimerIcon,
   TrashIcon,
   UpdateIcon,
+  UserProfileIcon,
 } from './Icons';
 
 interface BinderSidebarProps {
@@ -38,6 +39,8 @@ interface BinderSidebarProps {
   onOpenFlashcards: () => void;
   onOpenFocus: () => void;
   onOpenUpdates: () => void;
+  onOpenProfile: () => void;
+  pendingFriendCount?: number;
   onExportJson: () => void;
   onImportFiles: (files: FileList | null) => void;
 }
@@ -62,6 +65,8 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
   onOpenFlashcards,
   onOpenFocus,
   onOpenUpdates,
+  onOpenProfile,
+  pendingFriendCount = 0,
   onExportJson,
   onImportFiles,
 }) => {
@@ -159,6 +164,15 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
             title="Galeri template"
           >
             <TemplateIcon />
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={onOpenProfile}
+            aria-label="Profil, teman, dan suara"
+            title="Profil, Teman & Suara"
+          >
+            <UserProfileIcon />
           </button>
           <button
             type="button"
@@ -332,6 +346,22 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                 >
                   <TimerIcon />
                   <span className="binder-item-title">Timer Fokus</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="binder-item-btn"
+                  onClick={() => {
+                    onOpenProfile();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <UserProfileIcon />
+                  <span className="binder-item-title">
+                    Profil, Suara &amp; Teman
+                    {pendingFriendCount > 0 ? ` (${pendingFriendCount})` : ''}
+                  </span>
                 </button>
               </li>
               <li>

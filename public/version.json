@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "1.7.2",
-  "buildNumber": 104,
-  "nativeApkBuild": 104,
+  "version": "1.8.0",
+  "buildNumber": 105,
+  "nativeApkBuild": 105,
   "releaseDate": "2026-12-14",
-  "changelog": "Tanda tangan rilis APK Android permanen agar pembaruan berikutnya langsung terpasang otomatis, perbaikan modal agar tidak tertutup status bar HP, dan sinkronisasi info versi server.",
+  "changelog": "Animasi logo pembuka dan suara ciri khas Jilid, 6 pilihan suara notifikasi perangkat, profil lengkap (foto, banner, biodata), serta fitur Tambah Teman dan Catatan Publik.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

@@ -11,8 +11,13 @@ import { FocusTimerModal } from './components/FocusTimerModal';
 import { HomeDashboard } from './components/HomeDashboard';
 import { InspectorPanel } from './components/InspectorPanel';
 import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
+import { LaunchSplash } from './components/LaunchSplash';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
+import {
+  ProfileSocialModal,
+  type ProfileSocialTab,
+} from './components/ProfileSocialModal';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { QuickReminderModal } from './components/QuickReminderModal';
 import { SheetHeader } from './components/SheetHeader';
@@ -64,10 +69,12 @@ import {
   isSupabaseEnabled,
   sbCreateReminder,
   sbDeleteReminder,
+  sbGetMyProfile,
   sbGetSession,
   sbGetWaSettings,
   sbHandleNativeAuthCallbackUrl,
   sbInvokeWhatsappDispatch,
+  sbListFriendships,
   sbListReminders,
   sbLogin,
   sbLoginGoogle,
@@ -75,6 +82,7 @@ import {
   sbPullSheets,
   sbPushSheets,
   sbRegister,
+  sbSaveMyProfile,
   sbSaveWaSettings,
   sbSubscribeRealtime,
   sbUpdateReminder,
@@ -109,6 +117,7 @@ import type {
   DbColumn,
   DbRow,
   FlashcardReviewState,
+  NotificationSoundId,
   ReminderItem,
   ReminderRepeat,
   Sheet,
@@ -116,6 +125,7 @@ import type {
   SheetView,
   SyncStatus,
   ThemeMode,
+  UserProfile,
 } from './types/workspace';
 
 export const App: React.FC = () => {
@@ -144,6 +154,27 @@ export const App: React.FC = () => {
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [lockModalOpen, setLockModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileInitialTab, setProfileInitialTab] = useState<ProfileSocialTab>('profile');
+  const [launchSplashOpen, setLaunchSplashOpen] = useState(true);
+  const [notifSound, setNotifSound] = useState<NotificationSoundId>('signature');
+  const [introSoundEnabled, setIntroSoundEnabled] = useState(true);
+  const [pendingFriendCount, setPendingFriendCount] = useState(0);
+  const [localProfileDraft, setLocalProfileDraft] = useState<UserProfile>({
+    userId: 'local',
+    username: 'pengguna_jilid',
+    displayName: 'Pengguna Jilid',
+    bio: '',
+    statusText: '',
+    location: '',
+    website: '',
+    avatarUrl: '',
+    bannerUrl: '',
+    notifSound: 'signature',
+    introSoundEnabled: true,
+    joinedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
 
   const [guestMode, setGuestMode] = useState(false);
   const [showHome, setShowHome] = useState(true);
@@ -192,6 +223,8 @@ export const App: React.FC = () => {
   deviceIdRef.current = deviceId;
   const lastSyncRef = useRef<number>(lastSyncAt);
   lastSyncRef.current = lastSyncAt;
+  const notifSoundRef = useRef<NotificationSoundId>(notifSound);
+  notifSoundRef.current = notifSound;
 
   const toastTimerRef = useRef<number | null>(null);
   const pushTimerRef = useRef<number | null>(null);
@@ -203,7 +236,7 @@ export const App: React.FC = () => {
   }, []);
 
   const triggerBrowserNotification = useCallback((title: string, body: string) => {
-    void sendDeviceNotification(title, body);
+    void sendDeviceNotification(title, body, undefined, notifSoundRef.current);
   }, []);
 
   useEffect(() => {
@@ -241,6 +274,9 @@ export const App: React.FC = () => {
           storedGuestMode,
           storedOnboardingDone,
           storedWaPhone,
+          storedNotifSound,
+          storedIntroSound,
+          storedProfile,
         ] = await Promise.all([
           getAllSheets(),
           getKv<ThemeMode>('theme', 'light'),
@@ -255,6 +291,9 @@ export const App: React.FC = () => {
           getKv<boolean>('guestMode', false),
           getKv<boolean>('onboardingDone', false),
           getKv<string>('waTargetPhone', ''),
+          getKv<NotificationSoundId>('notifSound', 'signature'),
+          getKv<boolean>('introSoundEnabled', true),
+          getKv<UserProfile | null>('userProfile', null),
         ]);
 
         if (cancelled) return;
@@ -315,6 +354,9 @@ export const App: React.FC = () => {
         setGuestMode(Boolean(storedGuestMode));
         setOnboardingDone(Boolean(storedOnboardingDone));
         setWaTargetPhone(storedWaPhone || '');
+        if (storedNotifSound) setNotifSound(storedNotifSound);
+        if (typeof storedIntroSound === 'boolean') setIntroSoundEnabled(storedIntroSound);
+        if (storedProfile) setLocalProfileDraft(storedProfile);
         setDeviceId(resolvedDeviceId);
         setPendingIds(storedPending);
         setLastSyncAt(storedLastSync);
@@ -619,13 +661,45 @@ export const App: React.FC = () => {
           item.id,
           `Pengingat: ${item.title}`,
           item.notes || 'Waktunya menjalankan tugas ini.',
-          item.dueAt
+          item.dueAt,
+          notifSound
         );
       } else {
         void cancelDeviceReminderNotification(item.id);
       }
     }
-  }, [reminders]);
+  }, [reminders, notifSound]);
+
+  useEffect(() => {
+    const user = session?.user;
+    if (!user || !isSupabaseEnabled()) return;
+    let cancelled = false;
+    sbGetMyProfile(user)
+      .then((prof) => {
+        if (cancelled) return;
+        setLocalProfileDraft(prof);
+        setNotifSound(prof.notifSound);
+        setIntroSoundEnabled(prof.introSoundEnabled);
+        void setKv('userProfile', prof);
+        void setKv('notifSound', prof.notifSound);
+        void setKv('introSoundEnabled', prof.introSoundEnabled);
+      })
+      .catch(() => {});
+
+    sbListFriendships(user.id)
+      .then((rels) => {
+        if (cancelled) return;
+        const incoming = rels.filter(
+          (r) => r.status === 'pending' && r.addresseeId === user.id
+        ).length;
+        setPendingFriendCount(incoming);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user]);
 
   const mergeIncomingSheets = useCallback(async (incoming: Sheet[]) => {
     if (incoming.length === 0) return;
@@ -1624,6 +1698,90 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleToggleSheetPublic = async (sheetId: string, isPublic: boolean) => {
+    const target = sheetsRef.current.find((s) => s.id === sheetId);
+    if (!target || target.locked) return;
+    const nextSheet: Sheet = { ...target, isPublic, updatedAt: Date.now() };
+    await persistSheetUpdate(nextSheet);
+    announce(isPublic ? 'Catatan dibuka untuk publik.' : 'Catatan diubah menjadi privat.');
+  };
+
+  const handleClonePublicSheet = async (pubSheet: Sheet, authorName: string) => {
+    const now = Date.now();
+    const cloned: Sheet = {
+      ...pubSheet,
+      id: makeId('sht'),
+      parentId: null,
+      title: `${pubSheet.title || 'Catatan'} (${authorName})`,
+      isPublic: false,
+      pinned: false,
+      locked: false,
+      encryptedBlob: null,
+      blocks: pubSheet.blocks.map((b) => ({ ...b, id: makeId('blk') })),
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+    await persistSheetUpdate(cloned);
+    setActiveSheetId(cloned.id);
+    setShowHome(false);
+    setIsEditingSheet(false);
+    announce('Catatan publik disalin ke ruang kerja Anda.');
+  };
+
+  const handleSaveProfile = async (patch: Partial<UserProfile>): Promise<UserProfile> => {
+    if (sessionRef.current && isSupabaseEnabled()) {
+      const saved = await sbSaveMyProfile(sessionRef.current.user.id, patch);
+      setLocalProfileDraft(saved);
+      await setKv('userProfile', saved);
+      if (patch.displayName) {
+        const nextSess: AuthSession = {
+          ...sessionRef.current,
+          user: { ...sessionRef.current.user, name: saved.displayName, avatarUrl: saved.avatarUrl },
+        };
+        setSession(nextSess);
+        await setKv('authSession', nextSess);
+      }
+      return saved;
+    }
+
+    const updated: UserProfile = {
+      ...localProfileDraft,
+      ...patch,
+      userId: sessionRef.current?.user.id || localProfileDraft.userId || 'local',
+      updatedAt: new Date().toISOString(),
+    };
+    setLocalProfileDraft(updated);
+    await setKv('userProfile', updated);
+    return updated;
+  };
+
+  const handleChangeNotifSound = async (sound: NotificationSoundId) => {
+    setNotifSound(sound);
+    await setKv('notifSound', sound);
+    const updated = { ...localProfileDraft, notifSound: sound, updatedAt: new Date().toISOString() };
+    setLocalProfileDraft(updated);
+    await setKv('userProfile', updated);
+    if (sessionRef.current && isSupabaseEnabled()) {
+      await sbSaveMyProfile(sessionRef.current.user.id, { notifSound: sound }).catch(() => {});
+    }
+  };
+
+  const handleChangeIntroSoundEnabled = async (enabled: boolean) => {
+    setIntroSoundEnabled(enabled);
+    await setKv('introSoundEnabled', enabled);
+    const updated = {
+      ...localProfileDraft,
+      introSoundEnabled: enabled,
+      updatedAt: new Date().toISOString(),
+    };
+    setLocalProfileDraft(updated);
+    await setKv('userProfile', updated);
+    if (sessionRef.current && isSupabaseEnabled()) {
+      await sbSaveMyProfile(sessionRef.current.user.id, { introSoundEnabled: enabled }).catch(() => {});
+    }
+  };
+
   const handleFinishOnboarding = async (loadStarter = false) => {
     setOnboardingDone(true);
     await setKv('onboardingDone', true);
@@ -1693,19 +1851,31 @@ export const App: React.FC = () => {
 
   if (!session && !guestMode) {
     return (
-      <AuthGateView
-        serverUrl={serverUrl}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        onLogin={handleLogin}
-        onRegister={handleRegister}
-        onContinueLocal={handleContinueLocal}
-      />
+      <>
+        <LaunchSplash
+          visible={launchSplashOpen}
+          playSound={introSoundEnabled}
+          onFinish={() => setLaunchSplashOpen(false)}
+        />
+        <AuthGateView
+          serverUrl={serverUrl}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onLogin={handleLogin}
+          onRegister={handleRegister}
+          onContinueLocal={handleContinueLocal}
+        />
+      </>
     );
   }
 
   return (
     <div className="app-shell">
+      <LaunchSplash
+        visible={launchSplashOpen}
+        playSound={introSoundEnabled}
+        onFinish={() => setLaunchSplashOpen(false)}
+      />
       <a href="#main-content" className="skip-link">
         Lewati ke isi utama
       </a>
@@ -1727,6 +1897,13 @@ export const App: React.FC = () => {
           pendingCount={pendingIds.length}
           theme={theme}
           onToggleTheme={handleToggleTheme}
+          onOpenProfile={() => {
+            setProfileInitialTab('profile');
+            setProfileModalOpen(true);
+          }}
+          profileName={localProfileDraft.displayName || session?.user.name || 'Jilid'}
+          profileAvatarUrl={localProfileDraft.avatarUrl || session?.user.avatarUrl || ''}
+          pendingFriendCount={pendingFriendCount}
         />
       ) : (
         <div className="zen-exit-bar">
@@ -1765,6 +1942,11 @@ export const App: React.FC = () => {
             onOpenFlashcards={() => setFlashcardModalOpen(true)}
             onOpenFocus={() => setFocusModalOpen(true)}
             onOpenUpdates={() => setUpdateModalOpen(true)}
+            onOpenProfile={() => {
+              setProfileInitialTab('profile');
+              setProfileModalOpen(true);
+            }}
+            pendingFriendCount={pendingFriendCount}
             onExportJson={handleExportJson}
             onImportFiles={handleImportFiles}
           />
@@ -2080,6 +2262,39 @@ export const App: React.FC = () => {
           setReminderModalOpen(false);
           setUpdateModalOpen(true);
         }}
+        notifSound={notifSound}
+        onChangeNotifSound={handleChangeNotifSound}
+        onOpenSoundSettings={() => {
+          setProfileInitialTab('sound');
+          setProfileModalOpen(true);
+        }}
+      />
+
+      <ProfileSocialModal
+        open={profileModalOpen}
+        initialTab={profileInitialTab}
+        onClose={() => setProfileModalOpen(false)}
+        user={session?.user || null}
+        profile={localProfileDraft}
+        sheets={sheets}
+        notifSound={notifSound}
+        introSoundEnabled={introSoundEnabled}
+        onSaveProfile={handleSaveProfile}
+        onChangeNotifSound={handleChangeNotifSound}
+        onChangeIntroSoundEnabled={handleChangeIntroSoundEnabled}
+        onReplayIntro={() => setLaunchSplashOpen(true)}
+        onOpenSheet={(id) => {
+          setActiveSheetId(id);
+          setShowHome(false);
+        }}
+        onToggleSheetPublic={(id, isPublic) => {
+          void handleToggleSheetPublic(id, isPublic);
+        }}
+        onClonePublicSheet={(pubSheet, authorName) => {
+          void handleClonePublicSheet(pubSheet, authorName);
+        }}
+        onOpenSync={() => setSyncModalOpen(true)}
+        onPendingFriendsCountChange={setPendingFriendCount}
       />
 
       <OnboardingTutorialModal

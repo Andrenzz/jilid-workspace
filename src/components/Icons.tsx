@@ -205,3 +205,10 @@ export const UpdateIcon: React.FC<IconProps> = ({ size = 16 }) => (
     <path d="M5 18H19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );
+
+export const UserProfileIcon: React.FC<IconProps> = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="8" r="3.8" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M4.5 20C5.4 16.5 8.3 14.5 12 14.5C15.7 14.5 18.6 16.5 19.5 20" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);

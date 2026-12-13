@@ -104,6 +104,7 @@ export interface Sheet {
   icon?: string;
   coverUrl?: string;
   pageBg?: PageBackgroundId;
+  isPublic?: boolean;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -164,6 +165,38 @@ export interface ReminderItem {
   notifiedAt: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export type NotificationSoundId =
+  | 'signature'
+  | 'kalimba'
+  | 'crystal'
+  | 'marimba'
+  | 'aurora'
+  | 'silent';
+
+export interface UserProfile {
+  userId: string;
+  username: string;
+  displayName: string;
+  bio: string;
+  statusText: string;
+  location: string;
+  website: string;
+  avatarUrl: string;
+  bannerUrl: string;
+  notifSound: NotificationSoundId;
+  introSoundEnabled: boolean;
+  joinedAt: string;
+  updatedAt: string;
+}
+
+export interface FriendshipRecord {
+  id: string;
+  requesterId: string;
+  addresseeId: string;
+  status: 'pending' | 'accepted';
+  createdAt: string;
 }
 
 export type WaProvider = 'fonnte' | 'waha' | 'meta_cloud' | 'custom_webhook';

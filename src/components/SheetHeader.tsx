@@ -395,6 +395,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
       <div className="sheet-meta-bar">
         <div className="sheet-meta-facts">
           <span>{sheet.kind === 'database' ? 'Basis Data' : 'Lembar Naskah'}</span>
+          {sheet.isPublic && !hasEncryption && <span className="sheet-public-pill">Publik</span>}
           <span>{wordCount} kata</span>
           <span>Diubah {formattedUpdated}</span>
         </div>
@@ -430,6 +431,22 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                   }}
                 >
                   {sheet.pinned ? 'Lepas Sematan' : 'Sematkan Lembar'}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="sheet-more-item"
+                  disabled={hasEncryption}
+                  onClick={() => {
+                    onUpdateSheet({ isPublic: !sheet.isPublic });
+                    setMoreOpen(false);
+                  }}
+                >
+                  {hasEncryption
+                    ? 'Catatan Terkunci (Tidak Bisa Publik)'
+                    : sheet.isPublic
+                    ? 'Ubah ke Catatan Privat'
+                    : 'Jadikan Catatan Publik'}
                 </button>
                 {hasEncryption && (
                   <button

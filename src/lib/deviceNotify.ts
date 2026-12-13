@@ -1,4 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { NotificationSoundId } from '../types/workspace';
+import { playNotificationSound } from './soundEngine';
 
 export type DeviceNotifPermission =
   | 'granted'
@@ -10,12 +12,18 @@ export type DeviceNotifPermission =
 interface JilidNotifyNativePlugin {
   checkPermission(): Promise<{ permission: 'granted' | 'denied' | 'default' }>;
   requestPermission(): Promise<{ permission: 'granted' | 'denied' | 'default' }>;
-  showNotification(options: { title: string; body: string; id?: string }): Promise<{ shown: boolean }>;
+  showNotification(options: {
+    title: string;
+    body: string;
+    id?: string;
+    sound?: NotificationSoundId;
+  }): Promise<{ shown: boolean }>;
   scheduleReminder(options: {
     id: string;
     title: string;
     body: string;
     triggerAt: number;
+    sound?: NotificationSoundId;
   }): Promise<{ scheduled: boolean }>;
   cancelReminder(options: { id: string }): Promise<{ cancelled: boolean }>;
 }
@@ -70,16 +78,19 @@ export async function requestDeviceNotificationPermission(): Promise<DeviceNotif
 export async function sendDeviceNotification(
   title: string,
   body: string,
-  id?: string
+  id?: string,
+  sound: NotificationSoundId = 'signature'
 ): Promise<boolean> {
   if (isAndroidNativeNotifyAvailable()) {
     try {
-      await JilidNotify.showNotification({ title, body, id });
+      await JilidNotify.showNotification({ title, body, id, sound });
       return true;
     } catch {
       return false;
     }
   }
+
+  void playNotificationSound(sound);
 
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
@@ -105,11 +116,12 @@ export async function scheduleDeviceReminderNotification(
   id: string,
   title: string,
   body: string,
-  dueAt: number
+  dueAt: number,
+  sound: NotificationSoundId = 'signature'
 ): Promise<void> {
   if (!isAndroidNativeNotifyAvailable()) return;
   try {
-    await JilidNotify.scheduleReminder({ id, title, body, triggerAt: dueAt });
+    await JilidNotify.scheduleReminder({ id, title, body, triggerAt: dueAt, sound });
   } catch {
     // Ignore native scheduling failure on restricted background policy.
   }

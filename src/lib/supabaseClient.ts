@@ -4,9 +4,12 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   AuthSession,
   AuthUser,
+  FriendshipRecord,
+  NotificationSoundId,
   ReminderItem,
   ReminderRepeat,
   Sheet,
+  UserProfile,
   WaProvider,
   WaSettings,
 } from '../types/workspace';
@@ -383,6 +386,7 @@ export async function sbPushSheets(userId: string, sheets: Sheet[]): Promise<str
     title: s.title || 'Tanpa Judul',
     kind: s.kind,
     pinned: Boolean(s.pinned),
+    is_public: Boolean(s.isPublic && !s.locked),
     deleted_at: s.deletedAt,
     payload_json: s,
     updated_at: s.updatedAt,
@@ -638,4 +642,217 @@ export function sbSubscribeRealtime(
   return () => {
     sb.removeChannel(channel);
   };
+}
+
+function mapSbUserProfile(row: Record<string, unknown>): UserProfile {
+  return {
+    userId: String(row.user_id || ''),
+    username: String(row.username || ''),
+    displayName: String(row.display_name || 'Pengguna Jilid'),
+    bio: String(row.bio || ''),
+    statusText: String(row.status_text || ''),
+    location: String(row.location || ''),
+    website: String(row.website || ''),
+    avatarUrl: String(row.avatar_url || ''),
+    bannerUrl: String(row.banner_url || ''),
+    notifSound: (String(row.notif_sound || 'signature') as NotificationSoundId) || 'signature',
+    introSoundEnabled: row.intro_sound_enabled !== false,
+    joinedAt: String(row.joined_at || new Date().toISOString()),
+    updatedAt: String(row.updated_at || new Date().toISOString()),
+  };
+}
+
+function makeDefaultUsername(email: string, userId: string): string {
+  const localPart = (email || 'jilid')
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 14);
+  const base = localPart.length >= 3 ? localPart : 'jilid';
+  const suffix = userId.replace(/-/g, '').slice(0, 5) || 'user';
+  return `${base}_${suffix}`;
+}
+
+export async function sbGetMyProfile(user: AuthUser): Promise<UserProfile> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('user_profiles')
+    .select('*')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (data) return mapSbUserProfile(data as Record<string, unknown>);
+
+  const seed = {
+    user_id: user.id,
+    username: makeDefaultUsername(user.email, user.id),
+    display_name: user.name || 'Pengguna Jilid',
+    avatar_url: user.avatarUrl || '',
+    joined_at: new Date(user.createdAt || Date.now()).toISOString(),
+  };
+  const { data: inserted, error: insertErr } = await sb
+    .from('user_profiles')
+    .upsert(seed, { onConflict: 'user_id' })
+    .select('*')
+    .single();
+  if (insertErr || !inserted) {
+    throw new Error(insertErr?.message || 'Gagal menyiapkan profil akun.');
+  }
+  return mapSbUserProfile(inserted as Record<string, unknown>);
+}
+
+export async function sbSaveMyProfile(
+  userId: string,
+  patch: Partial<UserProfile>
+): Promise<UserProfile> {
+  const sb = getSupabase();
+  const updateBody: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (patch.username !== undefined) {
+    const clean = patch.username.trim().toLowerCase().replace(/^@+/, '');
+    if (!/^[a-z0-9_]{3,24}$/.test(clean)) {
+      throw new Error('Username harus 3-24 karakter huruf kecil, angka, atau garis bawah.');
+    }
+    updateBody.username = clean;
+  }
+  if (patch.displayName !== undefined) {
+    const cleanName = patch.displayName.trim();
+    if (!cleanName) throw new Error('Nama tampilan tidak boleh kosong.');
+    updateBody.display_name = cleanName;
+  }
+  if (patch.bio !== undefined) updateBody.bio = patch.bio.trim().slice(0, 320);
+  if (patch.statusText !== undefined) updateBody.status_text = patch.statusText.trim().slice(0, 80);
+  if (patch.location !== undefined) updateBody.location = patch.location.trim().slice(0, 80);
+  if (patch.website !== undefined) updateBody.website = patch.website.trim().slice(0, 160);
+  if (patch.avatarUrl !== undefined) updateBody.avatar_url = patch.avatarUrl;
+  if (patch.bannerUrl !== undefined) updateBody.banner_url = patch.bannerUrl;
+  if (patch.notifSound !== undefined) updateBody.notif_sound = patch.notifSound;
+  if (patch.introSoundEnabled !== undefined) {
+    updateBody.intro_sound_enabled = Boolean(patch.introSoundEnabled);
+  }
+
+  const { data, error } = await sb
+    .from('user_profiles')
+    .update(updateBody)
+    .eq('user_id', userId)
+    .select('*')
+    .single();
+  if (error || !data) {
+    if (/duplicate key|unique/i.test(error?.message || '')) {
+      throw new Error('Username sudah digunakan orang lain. Pilih username lain.');
+    }
+    throw new Error(error?.message || 'Gagal menyimpan profil.');
+  }
+
+  if (patch.displayName !== undefined) {
+    await sb.auth.updateUser({ data: { full_name: String(updateBody.display_name) } }).catch(() => {});
+  }
+
+  return mapSbUserProfile(data as Record<string, unknown>);
+}
+
+export async function sbSearchProfiles(
+  query: string,
+  currentUserId: string
+): Promise<UserProfile[]> {
+  const sb = getSupabase();
+  const clean = query.trim().replace(/^@+/, '').replace(/[%_]/g, '');
+  let req = sb
+    .from('user_profiles')
+    .select('*')
+    .neq('user_id', currentUserId)
+    .order('updated_at', { ascending: false })
+    .limit(24);
+
+  if (clean) {
+    req = req.or(`username.ilike.%${clean}%,display_name.ilike.%${clean}%`);
+  }
+
+  const { data, error } = await req;
+  if (error) throw new Error(error.message);
+  return (data || []).map((row) => mapSbUserProfile(row as Record<string, unknown>));
+}
+
+export async function sbGetProfilesByIds(userIds: string[]): Promise<UserProfile[]> {
+  if (userIds.length === 0) return [];
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('user_profiles')
+    .select('*')
+    .in('user_id', userIds);
+  if (error) throw new Error(error.message);
+  return (data || []).map((row) => mapSbUserProfile(row as Record<string, unknown>));
+}
+
+function mapSbFriendship(row: Record<string, unknown>): FriendshipRecord {
+  return {
+    id: String(row.id),
+    requesterId: String(row.requester_id),
+    addresseeId: String(row.addressee_id),
+    status: String(row.status) === 'accepted' ? 'accepted' : 'pending',
+    createdAt: String(row.created_at || new Date().toISOString()),
+  };
+}
+
+export async function sbListFriendships(userId: string): Promise<FriendshipRecord[]> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('friendships')
+    .select('*')
+    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`)
+    .order('updated_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data || []).map((row) => mapSbFriendship(row as Record<string, unknown>));
+}
+
+export async function sbSendFriendRequest(
+  requesterId: string,
+  addresseeId: string
+): Promise<FriendshipRecord> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('friendships')
+    .insert({
+      requester_id: requesterId,
+      addressee_id: addresseeId,
+      status: 'pending',
+    })
+    .select('*')
+    .single();
+  if (error || !data) {
+    throw new Error(error?.message || 'Gagal mengirim permintaan teman.');
+  }
+  return mapSbFriendship(data as Record<string, unknown>);
+}
+
+export async function sbAcceptFriendRequest(friendshipId: string): Promise<void> {
+  const sb = getSupabase();
+  const { error } = await sb
+    .from('friendships')
+    .update({ status: 'accepted', updated_at: new Date().toISOString() })
+    .eq('id', friendshipId);
+  if (error) throw new Error(error.message);
+}
+
+export async function sbDeleteFriendship(friendshipId: string): Promise<void> {
+  const sb = getSupabase();
+  const { error } = await sb.from('friendships').delete().eq('id', friendshipId);
+  if (error) throw new Error(error.message);
+}
+
+export async function sbListPublicSheetsByUser(targetUserId: string): Promise<Sheet[]> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('sheets')
+    .select('payload_json')
+    .eq('user_id', targetUserId)
+    .eq('is_public', true)
+    .is('deleted_at', null)
+    .order('updated_at', { ascending: false })
+    .limit(40);
+  if (error) throw new Error(error.message);
+  return (data || []).map((row) => row.payload_json as Sheet);
 }

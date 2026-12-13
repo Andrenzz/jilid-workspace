@@ -29,6 +29,10 @@ interface TopBarProps {
   pendingCount: number;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  onOpenProfile: () => void;
+  profileName?: string;
+  profileAvatarUrl?: string;
+  pendingFriendCount?: number;
 }
 
 function getSyncLabel(status: SyncStatus, pendingCount: number): string {
@@ -62,7 +66,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   pendingCount,
   theme,
   onToggleTheme,
+  onOpenProfile,
+  profileName,
+  profileAvatarUrl,
+  pendingFriendCount = 0,
 }) => {
+  const initial = (profileName || 'J').trim().charAt(0).toUpperCase() || 'J';
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -151,6 +160,21 @@ export const TopBar: React.FC<TopBarProps> = ({
           title={inspectorOpen ? 'Tutup panel informasi' : 'Buka panel informasi'}
         >
           <InspectorIcon />
+        </button>
+
+        <button
+          type="button"
+          className="topbar-avatar-btn"
+          onClick={onOpenProfile}
+          aria-label="Buka profil, teman, dan pengaturan suara"
+          title="Profil, Teman & Suara"
+        >
+          {profileAvatarUrl ? (
+            <img src={profileAvatarUrl} alt={profileName || 'Profil'} className="topbar-avatar-img" />
+          ) : (
+            <span className="topbar-avatar-fallback">{initial}</span>
+          )}
+          {pendingFriendCount > 0 && <span className="topbar-avatar-dot" aria-hidden="true" />}
         </button>
 
         <button

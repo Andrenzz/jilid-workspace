@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  NOTIFICATION_SOUND_OPTIONS,
+  playNotificationSound,
+} from '../lib/soundEngine';
+import {
   checkDeviceNotificationPermission,
   requestDeviceNotificationPermission,
   sendDeviceNotification,
@@ -13,7 +17,13 @@ import {
 } from '../lib/supabaseClient';
 import { getWaSettingsApi, saveWaSettingsApi, testWaBotApi } from '../lib/syncClient';
 import { useModalFocusTrap } from '../lib/useModalFocusTrap';
-import type { ReminderItem, ReminderRepeat, WaProvider, WaSettings } from '../types/workspace';
+import type {
+  NotificationSoundId,
+  ReminderItem,
+  ReminderRepeat,
+  WaProvider,
+  WaSettings,
+} from '../types/workspace';
 import { CloseIcon } from './Icons';
 
 interface QuickReminderModalProps {
@@ -35,6 +45,9 @@ interface QuickReminderModalProps {
   onDeleteReminder: (id: string) => Promise<void>;
   onRetryWa: (id: string) => Promise<void>;
   onOpenUpdates?: () => void;
+  notifSound?: NotificationSoundId;
+  onChangeNotifSound?: (sound: NotificationSoundId) => Promise<void>;
+  onOpenSoundSettings?: () => void;
 }
 
 function toDatetimeLocalValue(ts: number): string {
@@ -57,6 +70,9 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
   onDeleteReminder,
   onRetryWa,
   onOpenUpdates,
+  notifSound = 'signature',
+  onChangeNotifSound,
+  onOpenSoundSettings,
 }) => {
   const cloudMode = isSupabaseEnabled();
   const [tab, setTab] = useState<'tasks' | 'whatsapp'>('tasks');
@@ -128,7 +144,9 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
       setStatusMsg('Notifikasi perangkat aktif.');
       await sendDeviceNotification(
         'Notifikasi Jilid Aktif',
-        'Pengingat tugas Anda akan muncul otomatis di perangkat ini.'
+        'Pengingat tugas Anda akan muncul otomatis di perangkat ini.',
+        undefined,
+        notifSound
       );
     } else if (perm === 'denied') {
       setErrorMsg('Izin notifikasi ditolak. Aktifkan lewat Setelan aplikasi di perangkat Anda.');
@@ -138,7 +156,9 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
   const handleTestNotif = async () => {
     const ok = await sendDeviceNotification(
       'Uji Notifikasi Jilid',
-      'Notifikasi perangkat berfungsi dengan baik.'
+      'Notifikasi perangkat berfungsi dengan baik.',
+      undefined,
+      notifSound
     );
     if (ok) {
       setStatusMsg('Notifikasi uji dikirim ke perangkat ini.');
@@ -371,6 +391,45 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
                   Perbarui APK
                 </button>
               )}
+            </div>
+
+            <div className="todo-summary" style={{ marginBottom: 0 }}>
+              <label htmlFor="rem-sound-select" style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}>
+                Suara notifikasi:
+              </label>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select
+                  id="rem-sound-select"
+                  className="field-control"
+                  style={{ minHeight: 34, width: 'auto' }}
+                  value={notifSound}
+                  onChange={(e) => {
+                    const nextSound = e.target.value as NotificationSoundId;
+                    void onChangeNotifSound?.(nextSound);
+                    if (nextSound !== 'silent') {
+                      void playNotificationSound(nextSound);
+                    }
+                  }}
+                >
+                  {NOTIFICATION_SOUND_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {onOpenSoundSettings && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      onClose();
+                      onOpenSoundSettings();
+                    }}
+                  >
+                    Atur
+                  </button>
+                )}
+              </div>
             </div>
 
             {!token && (

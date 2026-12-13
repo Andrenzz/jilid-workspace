@@ -85,11 +85,12 @@ public class JilidNotifyPlugin extends Plugin {
         String title = call.getString("title", "Pengingat Jilid");
         String body = call.getString("body", "Waktunya tugas ini.");
         String id = call.getString("id", "");
+        String sound = call.getString("sound", "signature");
         int notifId = id != null && !id.isEmpty()
             ? toRequestCode(id)
             : (int) (System.currentTimeMillis() & 0x7fffffff);
 
-        JilidReminderReceiver.showNotificationNow(ctx, notifId, title, body);
+        JilidReminderReceiver.showNotificationNow(ctx, notifId, title, body, sound);
         JSObject ret = new JSObject();
         ret.put("shown", true);
         call.resolve(ret);
@@ -101,19 +102,20 @@ public class JilidNotifyPlugin extends Plugin {
         String id = call.getString("id", "");
         String title = call.getString("title", "Pengingat Jilid");
         String body = call.getString("body", "Waktunya tugas ini.");
+        String sound = call.getString("sound", "signature");
         long triggerAt = call.getData().optLong("triggerAt", 0L);
 
         int reqCode = toRequestCode(id);
         long now = System.currentTimeMillis();
         if (triggerAt <= now) {
-            JilidReminderReceiver.showNotificationNow(ctx, reqCode, title, body);
+            JilidReminderReceiver.showNotificationNow(ctx, reqCode, title, body, sound);
             JSObject ret = new JSObject();
             ret.put("scheduled", true);
             call.resolve(ret);
             return;
         }
 
-        JilidReminderReceiver.ensureChannel(ctx);
+        JilidReminderReceiver.ensureChannel(ctx, sound);
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am == null) {
             call.reject("AlarmManager tidak tersedia pada perangkat.");
@@ -123,6 +125,7 @@ public class JilidNotifyPlugin extends Plugin {
         Intent intent = new Intent(ctx, JilidReminderReceiver.class);
         intent.putExtra(JilidReminderReceiver.EXTRA_TITLE, title);
         intent.putExtra(JilidReminderReceiver.EXTRA_BODY, body);
+        intent.putExtra(JilidReminderReceiver.EXTRA_SOUND, JilidReminderReceiver.resolveSoundId(sound));
         intent.putExtra(JilidReminderReceiver.EXTRA_NOTIFICATION_ID, reqCode);
 
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
