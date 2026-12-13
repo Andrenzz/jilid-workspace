@@ -215,7 +215,8 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
         });
         setWaSettings(saved);
         setWaTokenDraft('');
-        await sbInvokeWhatsappDispatch('test');
+        const res = await sbInvokeWhatsappDispatch('test');
+        setStatusMsg(res.message || 'Pesan uji berhasil dikirim ke Bot WhatsApp.');
       } else {
         const saved = await saveWaSettingsApi(serverUrl, token, {
           enabled: waSettings.enabled,
@@ -228,8 +229,8 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
         setWaSettings(saved.settings);
         setWaTokenDraft('');
         await testWaBotApi(serverUrl, token);
+        setStatusMsg('Pesan uji berhasil dikirim ke Bot WhatsApp.');
       }
-      setStatusMsg('Pesan uji berhasil dikirim ke Bot WhatsApp.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim pesan uji WhatsApp.');
     } finally {
@@ -570,8 +571,18 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
               </div>
             </div>
 
+            <div className="account-box">
+              <strong>Mode Bot WhatsApp Denia (Tanpa URL Webhook)</strong>
+              <span className="account-sub">
+                Biarkan URL Endpoint kosong dengan token tersimpan untuk memakai Bot WhatsApp Denia
+                yang terhubung lewat perintah <code>.jilidpasang &lt;token&gt;</code>.
+              </span>
+            </div>
+
             <div className="field-group">
-              <label htmlFor="wa-endpoint-input">URL Endpoint Bot WhatsApp</label>
+              <label htmlFor="wa-endpoint-input">
+                URL Endpoint Bot WhatsApp (kosongkan jika pakai Bot WhatsApp Denia)
+              </label>
               <input
                 id="wa-endpoint-input"
                 type="url"
@@ -582,9 +593,9 @@ export const QuickReminderModal: React.FC<QuickReminderModalProps> = ({
                     ? 'https://api.fonnte.com/send'
                     : waSettings.provider === 'waha'
                     ? 'http://localhost:3000/api/sendText'
-                    : 'https://bot-anda.contoh.com/kirim-wa'
+                    : 'Kosongkan jika pakai Denia, atau isi https://bot-anda.contoh.com/kirim-wa'
                 }
-                required={waSettings.provider !== 'fonnte'}
+                required={waSettings.provider === 'waha' || waSettings.provider === 'meta_cloud'}
                 onChange={(e) => setWaSettings((s) => ({ ...s, endpointUrl: e.target.value }))}
               />
             </div>

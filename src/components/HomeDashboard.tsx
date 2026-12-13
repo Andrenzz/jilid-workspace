@@ -506,9 +506,21 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                       <strong>{rem.title}</strong>
                       <span className="account-sub">{whenText}</span>
                       {rem.sendWhatsapp && (
-                        <span className="tag-pill">
-                          WA: {rem.waStatus === 'sent' ? 'Terkirim' : 'Siap kirim'}
-                        </span>
+                        <>
+                          <span className="tag-pill">
+                            WA:{' '}
+                            {rem.waStatus === 'sent'
+                              ? 'Terkirim'
+                              : rem.waStatus === 'failed'
+                              ? 'Gagal'
+                              : 'Siap kirim'}
+                          </span>
+                          {rem.waStatus === 'failed' && rem.waError && (
+                            <span className="account-sub" style={{ color: 'var(--status-err)' }}>
+                              {rem.waError}
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
                     <div className="home-rem-btns">

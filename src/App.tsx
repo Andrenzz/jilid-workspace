@@ -458,11 +458,20 @@ export const App: React.FC = () => {
             .then(() => {
               if (item.sendWhatsapp) {
                 return sbInvokeWhatsappDispatch('send_reminder', item.id)
-                  .then(() => {
+                  .then((res) => {
                     if (item.id === first.id) {
+                      const isBridgeQueued = res.mode === 'denia_bridge' && res.queued;
                       setDueAlert({
-                        reminder: { ...first, status: 'notified', notifiedAt: now, waStatus: 'sent' },
-                        waText: 'Pesan peringatan sudah dikirim lewat bot WhatsApp.',
+                        reminder: {
+                          ...first,
+                          status: 'notified',
+                          notifiedAt: now,
+                          waStatus: isBridgeQueued ? 'pending' : 'sent',
+                        },
+                        waText: isBridgeQueued
+                          ? res.message ||
+                            'Pengingat diantrekan ke Bot WhatsApp Denia (dikirim otomatis dalam <= 30 detik).'
+                          : res.message || 'Pesan peringatan sudah dikirim lewat bot WhatsApp.',
                       });
                     }
                   })
@@ -638,6 +647,19 @@ export const App: React.FC = () => {
             : [updatedRem, ...remindersRef.current];
           setReminders(nextRems);
           setKv('reminders', nextRems);
+          if (updatedRem.waStatus === 'sent' || updatedRem.waStatus === 'failed') {
+            setDueAlert((prev) =>
+              prev && prev.reminder.id === updatedRem.id
+                ? {
+                    reminder: updatedRem,
+                    waText:
+                      updatedRem.waStatus === 'sent'
+                        ? 'Pesan peringatan sudah terkirim ke WhatsApp Anda.'
+                        : 'WhatsApp gagal: ' + (updatedRem.waError || 'cek setelan bot'),
+                  }
+                : prev
+            );
+          }
         }
       );
 
@@ -1139,11 +1161,11 @@ export const App: React.FC = () => {
   const handleRetryReminderWa = async (id: string) => {
     if (!sessionRef.current) return;
     if (isSupabaseEnabled()) {
-      await sbInvokeWhatsappDispatch('send_reminder', id);
+      const res = await sbInvokeWhatsappDispatch('send_reminder', id);
       const list = await sbListReminders(sessionRef.current.user.id);
       setReminders(list);
       await setKv('reminders', list);
-      announce('Pesan WhatsApp dikirim ulang.');
+      announce(res.message || 'Pesan WhatsApp dikirim ulang.');
       return;
     }
     const res = await retryReminderWaApi(serverUrlRef.current, sessionRef.current.token, id);

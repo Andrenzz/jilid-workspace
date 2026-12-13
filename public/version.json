@@ -1,9 +1,9 @@
 {
   "ok": true,
-  "version": "1.5.1",
-  "buildNumber": 6,
+  "version": "1.5.2",
+  "buildNumber": 7,
   "releaseDate": "2026-12-13",
-  "changelog": "Perbaikan daftar dan masuk akun instan tanpa hambatan verifikasi email serta pengecekan otomatis provider Google.",
+  "changelog": "Perbaikan antrean pengiriman pengingat otomatis ke Bot WhatsApp Denia dan dukungan auto-resume setelah bot restart.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

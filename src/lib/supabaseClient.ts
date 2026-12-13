@@ -400,17 +400,42 @@ export async function sbSaveWaSettings(
 export async function sbInvokeWhatsappDispatch(
   action: 'test' | 'send_reminder',
   reminderId?: string
-): Promise<void> {
+): Promise<{
+  ok: boolean;
+  mode?: string;
+  queued?: boolean;
+  alreadySent?: boolean;
+  message?: string;
+}> {
   const sb = getSupabase();
   const { data, error } = await sb.functions.invoke('whatsapp-dispatch', {
     body: { action, reminderId },
   });
   if (error) {
-    throw new Error(error.message || 'Gagal memanggil fungsi WhatsApp Bot.');
+    let detailedMsg = error.message || 'Gagal memanggil fungsi WhatsApp Bot.';
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const errBody = (await ctx.json()) as { error?: string; message?: string };
+        if (errBody?.error || errBody?.message) {
+          detailedMsg = String(errBody.error || errBody.message);
+        }
+      } catch {
+        // Pertahankan pesan fallback jika body gagal diparsing.
+      }
+    }
+    throw new Error(detailedMsg);
   }
   if (data && data.ok === false) {
     throw new Error(String(data.error || 'Bot WhatsApp mengembalikan galat.'));
   }
+  return {
+    ok: true,
+    mode: data?.mode ? String(data.mode) : undefined,
+    queued: Boolean(data?.queued),
+    alreadySent: Boolean(data?.alreadySent),
+    message: data?.message ? String(data.message) : undefined,
+  };
 }
 
 export function sbSubscribeRealtime(
