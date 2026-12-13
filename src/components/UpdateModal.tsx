@@ -172,6 +172,16 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
             </div>
           )}
 
+          {installedNative.platform === 'android' &&
+            installedNative.versionCode > 0 &&
+            installedNative.versionCode < 104 && (
+              <div className="alert-box alert-box--err">
+                Pembaruan kali ini mengganti tanda tangan resmi APK agar semua rilis berikutnya bisa
+                diperbarui otomatis tanpa bentrok. Hapus instalan APK lama sekali saja terlebih
+                dahulu sebelum memasang APK v1.7.2 (data tersimpan aman di akun sinkronisasi Anda).
+              </div>
+            )}
+
           <div className="account-box">
             <strong>
               Versi terpasang: v{CLIENT_APP_VERSION} (build {CLIENT_BUILD_NUMBER})

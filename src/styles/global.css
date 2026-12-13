@@ -1262,13 +1262,16 @@ textarea {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: calc(var(--space-6) + var(--safe-top)) var(--space-4) calc(var(--space-6) + var(--safe-bottom));
-  overflow-y: auto;
+  padding: calc(var(--space-4) + var(--safe-top)) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+  overflow: hidden;
 }
 
 .modal-card {
   width: 100%;
   max-width: 540px;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);

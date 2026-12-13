@@ -30,6 +30,24 @@ function readPackageVersion() {
   }
 }
 
+function readVersionInfo(distDir) {
+  const candidates = [
+    path.join(distDir, 'version.json'),
+    path.join(__dirname, '..', 'public', 'version.json'),
+  ];
+  for (const target of candidates) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(target, 'utf-8'));
+      if (parsed && parsed.version) {
+        return parsed;
+      }
+    } catch {
+      // Ignore missing or unreadable version.json candidate.
+    }
+  }
+  return {};
+}
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -243,19 +261,25 @@ export function startServer(options = {}) {
       }
 
       if (req.method === 'GET' && url.pathname === '/api/app/version') {
-        const version = process.env.JILID_APP_VERSION || readPackageVersion();
-        const buildNumber = Number(process.env.JILID_BUILD_NUMBER || 2);
+        const baseInfo = readVersionInfo(distDir);
+        const version = process.env.JILID_APP_VERSION || baseInfo.version || readPackageVersion();
+        const buildNumber = Number(process.env.JILID_BUILD_NUMBER || baseInfo.buildNumber || 104);
+        const nativeApkBuild = Number(
+          process.env.JILID_NATIVE_APK_BUILD || baseInfo.nativeApkBuild || buildNumber
+        );
         sendJson(res, 200, {
           ok: true,
           version,
           buildNumber,
-          releaseDate: process.env.JILID_RELEASE_DATE || '2026-12-13',
+          nativeApkBuild,
+          releaseDate: process.env.JILID_RELEASE_DATE || baseInfo.releaseDate || '2026-12-14',
           changelog:
             process.env.JILID_RELEASE_NOTES ||
-            'Pembaruan langsung tanpa hapus aplikasi, pengingat tugas terjadwal, dan koneksi WhatsApp Bot.',
-          apkUrl: process.env.JILID_APK_URL || '',
-          desktopUrl: process.env.JILID_DESKTOP_URL || '',
-          otaWebSupported: true,
+            baseInfo.changelog ||
+            'Pembaruan resmi Jilid tanpa hapus data.',
+          apkUrl: process.env.JILID_APK_URL || baseInfo.apkUrl || '',
+          desktopUrl: process.env.JILID_DESKTOP_URL || baseInfo.desktopUrl || '',
+          otaWebSupported: baseInfo.otaWebSupported ?? true,
         });
         return;
       }

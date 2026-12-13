@@ -159,20 +159,27 @@ export async function pushSheetsToServer(
 
 export async function fetchAppVersion(serverUrl: string): Promise<AppVersionInfo> {
   const base = normalizeServerUrl(serverUrl);
-  try {
-    const res = await fetch(`${base}/api/app/version`, { cache: 'no-store' });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean } & AppVersionInfo;
-    if (res.ok && data.version) return data;
-  } catch {
-    // Fall back to static version.json when API route is unavailable.
-  }
+  const [apiRes, staticRes] = await Promise.all([
+    fetch(`${base}/api/app/version`, { cache: 'no-store' })
+      .then(async (res) => (res.ok ? ((await res.json()) as AppVersionInfo) : null))
+      .catch(() => null),
+    fetch('/version.json', { cache: 'no-store' })
+      .then(async (res) => (res.ok ? ((await res.json()) as AppVersionInfo) : null))
+      .catch(() => null),
+  ]);
 
-  const fallbackRes = await fetch('/version.json', { cache: 'no-store' });
-  const fallbackData = (await fallbackRes.json().catch(() => ({}))) as AppVersionInfo;
-  if (!fallbackRes.ok || !fallbackData.version) {
-    throw new Error('Gagal membaca versi aplikasi terbaru.');
+  const validApi = apiRes && apiRes.version ? apiRes : null;
+  const validStatic = staticRes && staticRes.version ? staticRes : null;
+
+  if (validApi && validStatic) {
+    const apiBuild = Number(validApi.buildNumber) || 0;
+    const staticBuild = Number(validStatic.buildNumber) || 0;
+    return staticBuild >= apiBuild ? validStatic : validApi;
   }
-  return fallbackData;
+  if (validStatic) return validStatic;
+  if (validApi) return validApi;
+
+  throw new Error('Gagal membaca versi aplikasi terbaru.');
 }
 
 export async function listRemindersApi(

@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "1.7.1",
-  "buildNumber": 103,
-  "nativeApkBuild": 103,
+  "version": "1.7.2",
+  "buildNumber": 104,
+  "nativeApkBuild": 104,
   "releaseDate": "2026-12-14",
-  "changelog": "Tampilan lebih modern dan rapi, perbaikan judul & tombol sampul di HP, sembunyikan tab Tabel/Papan di catatan biasa, dukungan notifikasi perangkat Android native, dan ikon aplikasi baru sesuai logo Jilid.",
+  "changelog": "Tanda tangan rilis APK Android permanen agar pembaruan berikutnya langsung terpasang otomatis, perbaikan modal agar tidak tertutup status bar HP, dan sinkronisasi info versi server.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true
