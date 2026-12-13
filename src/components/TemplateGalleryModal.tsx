@@ -154,13 +154,14 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
         ) : (
           <div className="tpl-split">
             <div className="tpl-list" role="list" aria-label="Daftar template">
-              {filtered.map((tpl) => {
+              {filtered.map((tpl, index) => {
                 const isSelected = activePreview?.id === tpl.id;
                 return (
                   <div
                     key={tpl.id}
                     role="listitem"
                     className={`tpl-item ${isSelected ? 'is-selected' : ''}`}
+                    style={{ '--i': index } as React.CSSProperties}
                   >
                     <button
                       type="button"

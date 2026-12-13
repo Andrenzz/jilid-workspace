@@ -66,4 +66,9 @@
   --rail-w: 268px;
   --rail-collapsed-w: 60px;
   --inspector-w: 280px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 320ms;
 }

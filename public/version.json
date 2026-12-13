@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "1.3.0",
-  "buildNumber": 3,
+  "version": "1.4.0",
+  "buildNumber": 4,
   "releaseDate": "2026-12-13",
-  "changelog": "Sinkronisasi cloud Supabase (Postgres + Realtime + Login Google), pembaruan langsung tanpa hapus aplikasi, dan WhatsApp Bot.",
-  "apkUrl": "",
-  "desktopUrl": "",
+  "changelog": "Animasi antarmuka yang halus, situs unduhan resmi, dan rilis publik APK serta Windows.",
+  "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
+  "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true
 }

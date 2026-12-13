@@ -1,6 +1,6 @@
 {
   "name": "jilid-workspace",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Jilid: aplikasi catatan, wiki, dan basis data bebas pakai untuk Browser, Laptop, dan Android APK dengan sinkronisasi internet.",
   "type": "module",
@@ -31,6 +31,12 @@
         "portable",
         "nsis"
       ]
+    },
+    "nsis": {
+      "artifactName": "Jilid-Setup-Windows.exe"
+    },
+    "portable": {
+      "artifactName": "Jilid-Portable-Windows.exe"
     }
   },
   "dependencies": {

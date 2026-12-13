@@ -2,11 +2,17 @@ node_modules/
 dist/
 release/
 server/data/
+server/*.db*
 .env
 .env.local
 .vercel/
+.agents/
+.codex/
 android/.gradle/
 android/app/build/
 android/build/
 android/app/release.keystore
+site/node_modules/
+site/dist/
+Jilid-Android.apk
 *.log

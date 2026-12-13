@@ -1208,6 +1208,10 @@ export const App: React.FC = () => {
 
   const handleToggleTheme = async () => {
     const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
+    document.documentElement.classList.add('is-theme-switching');
+    window.setTimeout(() => {
+      document.documentElement.classList.remove('is-theme-switching');
+    }, 320);
     setTheme(next);
     await setKv('theme', next);
   };
@@ -1483,38 +1487,40 @@ export const App: React.FC = () => {
                   </div>
                 )}
 
-                <SheetHeader
-                  sheet={activeSheet}
-                  allSheets={sheets}
-                  hasEncryption={Boolean(activeSheet.locked)}
-                  onSelectSheet={(id) => setActiveSheetId(id)}
-                  onUpdateSheet={handleUpdateActiveSheet}
-                  onDuplicate={handleDuplicateActive}
-                  onExportMarkdown={() => {
-                    downloadTextFile(
-                      `${(activeSheet.title || 'lembar').replace(/[^\w-]+/g, '_')}.md`,
-                      sheetToMarkdown(activeSheet)
-                    );
-                    announce('Berkas Markdown diunduh.');
-                  }}
-                  onMoveToTrash={handleMoveToTrash}
-                  onOpenLockModal={() => setLockModalOpen(true)}
-                  onLockNow={handleLockNow}
-                />
-
-                {activeSheet.activeView === 'doc' ? (
-                  <BlockEditor
-                    blocks={activeSheet.blocks}
+                <div key={activeSheet.id} className="sheet-enter">
+                  <SheetHeader
+                    sheet={activeSheet}
                     allSheets={sheets}
-                    focusedBlockId={focusedBlockId}
-                    onFocusBlock={setFocusedBlockId}
-                    onChangeBlocks={handleChangeBlocks}
-                    onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
-                    onAnnounce={announce}
+                    hasEncryption={Boolean(activeSheet.locked)}
+                    onSelectSheet={(id) => setActiveSheetId(id)}
+                    onUpdateSheet={handleUpdateActiveSheet}
+                    onDuplicate={handleDuplicateActive}
+                    onExportMarkdown={() => {
+                      downloadTextFile(
+                        `${(activeSheet.title || 'lembar').replace(/[^\w-]+/g, '_')}.md`,
+                        sheetToMarkdown(activeSheet)
+                      );
+                      announce('Berkas Markdown diunduh.');
+                    }}
+                    onMoveToTrash={handleMoveToTrash}
+                    onOpenLockModal={() => setLockModalOpen(true)}
+                    onLockNow={handleLockNow}
                   />
-                ) : (
-                  <DatabaseView sheet={activeSheet} onUpdateDatabase={handleUpdateDatabase} />
-                )}
+
+                  {activeSheet.activeView === 'doc' ? (
+                    <BlockEditor
+                      blocks={activeSheet.blocks}
+                      allSheets={sheets}
+                      focusedBlockId={focusedBlockId}
+                      onFocusBlock={setFocusedBlockId}
+                      onChangeBlocks={handleChangeBlocks}
+                      onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
+                      onAnnounce={announce}
+                    />
+                  ) : (
+                    <DatabaseView sheet={activeSheet} onUpdateDatabase={handleUpdateDatabase} />
+                  )}
+                </div>
               </>
             )}
           </div>

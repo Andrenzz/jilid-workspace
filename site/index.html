@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F6F1E9" />
+    <meta
+      name="description"
+      content="Jilid adalah aplikasi catatan, wiki, dan basis data sumber terbuka untuk Browser, Android APK, dan Desktop Windows."
+    />
+    <meta property="og:title" content="Jilid | Catatan, Wiki, dan Basis Data Gratis" />
+    <meta
+      property="og:description"
+      content="Gratis untuk Browser, Android APK, dan Desktop Windows. Tersedia 112 template siap pakai dan sinkronisasi Supabase."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/shots/app-desktop.jpg" />
+    <title>Jilid | Situs Resmi dan Unduhan APK serta Windows</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <a href="#utama" class="skip-link">Lewati ke isi utama</a>
+
+    <header class="site-header" id="site-header">
+      <div class="wrap header-inner">
+        <a href="#top" class="brand" aria-label="Beranda Jilid">
+          <svg width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect width="64" height="64" rx="12" fill="#F6F1E9" />
+            <rect x="13" y="10" width="8" height="44" rx="2" fill="#9E3B24" />
+            <path
+              d="M23 10H46C48.2091 10 50 11.7909 50 14V50C50 52.2091 48.2091 54 46 54H23V10Z"
+              fill="#FBF8F3"
+              stroke="#1B1917"
+              stroke-width="2.5"
+            />
+            <line x1="29" y1="22" x2="43" y2="22" stroke="#1B1917" stroke-width="2.5" stroke-linecap="round" />
+            <line x1="29" y1="30" x2="43" y2="30" stroke="#575049" stroke-width="2.5" stroke-linecap="round" />
+            <line x1="29" y1="38" x2="38" y2="38" stroke="#9E3B24" stroke-width="2.5" stroke-linecap="round" />
+          </svg>
+          <span>Jilid</span>
+        </a>
+
+        <nav class="header-nav" aria-label="Navigasi utama">
+          <a href="#pratinjau">Pratinjau</a>
+          <a href="#fitur">Fitur</a>
+          <a href="#unduh">Unduh</a>
+          <a href="#sumber">Kode Sumber</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            href="https://jilid-workspace.vercel.app"
+            class="btn btn-primary btn-sm header-web-btn"
+          >
+            Buka Aplikasi Web
+            <svg class="arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </a>
+          <button
+            type="button"
+            class="btn btn-sm nav-toggle"
+            id="nav-toggle"
+            aria-expanded="false"
+            aria-controls="mobile-nav-panel"
+            aria-label="Buka menu navigasi"
+          >
+            Menu
+          </button>
+        </div>
+      </div>
+
+      <div class="mobile-nav-panel" id="mobile-nav-panel" hidden>
+        <div class="wrap mobile-nav-links">
+          <a href="#pratinjau">Pratinjau</a>
+          <a href="#fitur">Fitur</a>
+          <a href="#unduh">Unduh</a>
+          <a href="#sumber">Kode Sumber</a>
+          <a href="#privasi">Privasi</a>
+          <a href="https://jilid-workspace.vercel.app" class="btn btn-primary">Buka Aplikasi Web</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="utama">
+      <section class="hero" id="top">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <h1 data-hero-title>Catatan, wiki, dan basis data dalam satu jilid.</h1>
+            <p class="hero-sub" data-hero-sub>
+              Gratis untuk dipakai di browser, Android, dan Windows. Data tersimpan di perangkat
+              dan ikut tersinkron saat Anda masuk akun.
+            </p>
+            <div class="hero-cta" data-hero-cta>
+              <a href="https://jilid-workspace.vercel.app" class="btn btn-primary">
+                Buka di Browser
+                <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </a>
+              <a
+                href="https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk"
+                class="btn"
+              >
+                Unduh APK Android
+              </a>
+              <a
+                href="https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe"
+                class="btn"
+              >
+                Unduh untuk Windows
+              </a>
+            </div>
+            <p class="hero-meta" data-hero-meta>
+              <span data-release-version>Rilis terbaru</span> · kode sumber terbuka (MIT)
+            </p>
+          </div>
+
+          <div class="hero-visual" id="hero-visual">
+            <figure class="shot-desktop" data-parallax-desktop>
+              <div class="frame-bar" aria-hidden="true">
+                <span class="frame-dots"><i></i><i></i><i></i></span>
+                <span class="frame-url">jilid-workspace.vercel.app</span>
+              </div>
+              <img
+                src="/shots/app-desktop.jpg"
+                width="1440"
+                height="900"
+                fetchpriority="high"
+                alt="Antarmuka Jilid pada layar desktop dengan indeks binder sebelah kiri dan lembar editor di tengah."
+              />
+            </figure>
+
+            <figure class="shot-phone" data-parallax-phone>
+              <img
+                src="/shots/app-mobile-dark.jpg"
+                width="780"
+                height="1688"
+                fetchpriority="high"
+                alt="Antarmuka Jilid mode gelap pada ponsel Android dengan tata letak satu kolom."
+              />
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="pratinjau">
+        <div class="wrap">
+          <div class="section-head" data-reveal>
+            <h2>Lihat langsung isi aplikasi Jilid</h2>
+            <p>
+              Pilih tab fitur di bawah untuk melihat tangkapan layar asli beserta fungsi utamanya,
+              atau nyalakan putar pratinjau agar berpindah otomatis.
+            </p>
+          </div>
+
+          <div class="preview-stage" data-reveal>
+            <div class="preview-toolbar">
+              <div class="preview-tabs" role="tablist" aria-label="Pilih pratinjau fitur">
+                <button type="button" role="tab" class="preview-tab" data-preview-idx="0" aria-selected="true">
+                  Editor &amp; Binder
+                </button>
+                <button type="button" role="tab" class="preview-tab" data-preview-idx="1" aria-selected="false">
+                  Papan &amp; Basis Data
+                </button>
+                <button type="button" role="tab" class="preview-tab" data-preview-idx="2" aria-selected="false">
+                  112 Template
+                </button>
+                <button type="button" role="tab" class="preview-tab" data-preview-idx="3" aria-selected="false">
+                  Peta Tautan
+                </button>
+                <button type="button" role="tab" class="preview-tab" data-preview-idx="4" aria-selected="false">
+                  Pengingat &amp; Bot WA
+                </button>
+                <button type="button" role="tab" class="preview-tab" data-preview-idx="5" aria-selected="false">
+                  Timer Fokus
+                </button>
+                <button type="button" role="tab" class="preview-tab" data-preview-idx="6" aria-selected="false">
+                  Kartu Hafalan
+                </button>
+              </div>
+
+              <div class="preview-controls">
+                <button type="button" class="btn btn-sm" id="preview-prev">Sebelumnya</button>
+                <button type="button" class="btn btn-sm" id="preview-next">Berikutnya</button>
+                <button type="button" class="btn btn-sm" id="preview-autoplay" aria-pressed="false">
+                  Putar Pratinjau
+                </button>
+              </div>
+            </div>
+
+            <div class="preview-viewport" id="preview-viewport" role="tabpanel" aria-live="polite">
+              <div class="preview-media" id="preview-media">
+                <div class="frame-bar" aria-hidden="true">
+                  <span class="frame-dots"><i></i><i></i><i></i></span>
+                  <span class="frame-url" id="preview-frame-label">jilid-workspace.vercel.app · Editor &amp; Binder</span>
+                </div>
+                <img
+                  id="preview-img"
+                  src="/shots/app-desktop.jpg"
+                  width="1440"
+                  height="900"
+                  loading="lazy"
+                  alt="Pratinjau Editor &amp; Binder Jilid pada layar desktop dengan indeks kiri dan lembar catatan di tengah."
+                />
+              </div>
+
+              <div class="preview-caption" id="preview-caption">
+                <span class="preview-step-tag" id="preview-tag">01 / 07 · Tulis &amp; Susun</span>
+                <h3 id="preview-title">Editor Blok Terstruktur dan Indeks Binder</h3>
+                <p id="preview-desc">
+                  Susun catatan panjang seperti buku jilid dengan bilah indeks bersarang di kiri,
+                  perintah garis miring (/), serta inspektor margin kanan untuk daftar isi dan
+                  tautan balik.
+                </p>
+                <ul class="preview-bullets" id="preview-bullets">
+                  <li>Ketik / untuk sisipkan judul, daftar tugas, kutipan, kode, dan blok lipat.</li>
+                  <li>Buat sub-lembar bersarang tak terbatas lengkap dengan ikon dan penanda pin.</li>
+                  <li>Impor dan ekspor berkas Markdown serta cadangan JSON kapan saja.</li>
+                </ul>
+                <div class="preview-caption-actions">
+                  <a href="https://jilid-workspace.vercel.app" class="btn btn-primary btn-sm">
+                    Coba Fitur Ini di Aplikasi Web
+                    <svg class="arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-muted" id="fitur">
+        <div class="wrap">
+          <div class="section-head" data-reveal>
+            <h2>Penjelasan lengkap semua fitur Jilid</h2>
+            <p>
+              Sepuluh kemampuan inti untuk belajar, bekerja, dan mengelola jadwal pribadi tanpa
+              batas blok atau biaya langganan bulanan.
+            </p>
+          </div>
+
+          <div class="stat-strip" data-reveal>
+            <div class="stat-item">
+              <strong data-count="112">112</strong>
+              <span>Template siap pakai</span>
+            </div>
+            <div class="stat-item">
+              <strong data-count="3">3</strong>
+              <span>Platform tersinkron</span>
+            </div>
+            <div class="stat-item">
+              <strong data-count="6">6</strong>
+              <span>Alat produktivitas bawaan</span>
+            </div>
+          </div>
+
+          <div class="feature-grid feature-grid--detailed" data-reveal data-stagger>
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M4 6h16M4 12h10M4 18h14" stroke-linecap="round" />
+                </svg>
+                <span class="feature-detail-tag">Ketik / · [[Judul]]</span>
+              </div>
+              <h3>1. Editor Blok dan Slash Command</h3>
+              <p>
+                Mendukung paragraf, judul H1 sampai H3, daftar bernomor, kotak centang tugas,
+                kutipan, pemisah, kode program, blok lipat tanya-jawab, dan tautan wiki otomatis
+                [[Judul]] antar lembar.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M9 4v16M15 4v16M3 10h18" />
+                </svg>
+                <span class="feature-detail-tag">Tabel · Papan · Kalender</span>
+              </div>
+              <h3>2. Basis Data Multi-Tampilan</h3>
+              <p>
+                Ubah satu basis data menjadi tiga sudut pandang langsung tanpa duplikasi: Tabel
+                kolom lengkap, Papan Kanban berbasis status, dan Kalender bulanan lengkap dengan
+                filter pencarian.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="4" y="4" width="7" height="7" rx="1" />
+                  <rect x="13" y="4" width="7" height="7" rx="1" />
+                  <rect x="4" y="13" width="7" height="7" rx="1" />
+                  <rect x="13" y="13" width="7" height="7" rx="1" />
+                </svg>
+                <span class="feature-detail-tag">112 Template · Cari &amp; Filter</span>
+              </div>
+              <h3>3. 112 Template Bahasa Indonesia</h3>
+              <p>
+                Tersedia kategori kuliah, skripsi, proyek tim, keuangan rumah tangga, kesehatan,
+                hingga rencana perjalanan. Semua siap pakai sekali klik dan bisa disunting bebas.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <circle cx="6" cy="12" r="3" />
+                  <circle cx="18" cy="6" r="3" />
+                  <circle cx="18" cy="18" r="3" />
+                  <path d="M8.7 10.7l6.6-3.4M8.7 13.3l6.6 3.4" />
+                </svg>
+                <span class="feature-detail-tag">Backlink · Peta Visual</span>
+              </div>
+              <h3>4. Grafik Pengetahuan dan Backlink</h3>
+              <p>
+                Setiap penyebutan [[Judul]] membuat koneksi dua arah. Lihat daftar backlink pada
+                panel kanan atau buka Peta Tautan untuk menjelajah seluruh keterkaitan catatan
+                dalam satu kanvas.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <circle cx="12" cy="13" r="8" />
+                  <path d="M12 9v4l2.5 2.5M9 3h6" stroke-linecap="round" />
+                </svg>
+                <span class="feature-detail-tag">Timer · Mode Sunyi</span>
+              </div>
+              <h3>5. Timer Fokus dan Mode Sunyi</h3>
+              <p>
+                Aktifkan pengatur waktu Pomodoro atau durasi kustom sekaligus masuk Mode Sunyi untuk
+                menyembunyikan bilah atas dan samping saat menulis naskah penting.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M4 12a8 8 0 1 0 3-6.2L4 8" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M4 4v4h4M12 8v4l3 2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="feature-detail-tag">Riwayat Tanpa Batas</span>
+              </div>
+              <h3>6. Snapshot Versi Tanpa Batas</h3>
+              <p>
+                Simpan titik cadangan lembar sebelum melakukan perombakan besar dan pulihkan isi
+                versi lama kapan pun dari panel inspektor tanpa batas jumlah riwayat.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="4" y="6" width="14" height="14" rx="2" />
+                  <path d="M8 4h11a1 1 0 0 1 1 1v11" stroke-linecap="round" />
+                </svg>
+                <span class="feature-detail-tag">Algoritma SM-2</span>
+              </div>
+              <h3>7. Kartu Hafalan Pengulangan Berjarak</h3>
+              <p>
+                Blok tanya-jawab dan daftar lipat di catatan otomatis terkumpul sebagai kartu
+                hafalan lengkap dengan penjadwalan ulang SM-2 agar materi penting mudah diingat.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" stroke-linecap="round" />
+                </svg>
+                <span class="feature-detail-tag">Enkripsi AES-GCM</span>
+              </div>
+              <h3>8. Kunci Privasi Lembar AES-GCM</h3>
+              <p>
+                Lindungi lembar pribadi dengan frasa sandi pilihan sendiri. Isi dienkripsi langsung
+                di perangkat memakai Web Crypto AES-GCM sebelum disimpan lokal atau ke cloud.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M12 3v11M9 6v5a3 3 0 0 0 6 0V6a3 3 0 0 0-6 0z" stroke-linecap="round" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke-linecap="round" />
+                </svg>
+                <span class="feature-detail-tag">Ctrl+Shift+N · Suara</span>
+              </div>
+              <h3>9. Tangkap Cepat dan Dikte Suara</h3>
+              <p>
+                Buka kotak tangkap cepat kapan saja lewat Ctrl+Shift+N, ketik atau pakai dikte
+                suara untuk mengirim gagasan dan daftar tugas langsung ke Kotak Masuk Cepat.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card-head">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M10.3 20a2 2 0 0 0 3.4 0" stroke-linecap="round" />
+                </svg>
+                <span class="feature-detail-tag">Ctrl+Shift+R · Bot WA · Cloud</span>
+              </div>
+              <h3>10. Pengingat WhatsApp, Sinkron Cloud, dan Update Langsung</h3>
+              <p>
+                Jadwalkan pengingat lewat Ctrl+Shift+R dengan notifikasi perangkat serta chat dari
+                bot WhatsApp. Tetap jalan offline di IndexedDB, sinkron via Supabase (termasuk
+                login Google), dan pembaruan aplikasi diterapkan langsung tanpa instal ulang.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="cara-kerja">
+        <div class="wrap">
+          <div class="section-head" data-reveal>
+            <h2>Tiga langkah langsung pakai</h2>
+            <p>
+              Tanpa wajib daftar terlebih dahulu. Anda bisa mencoba penuh di browser atau memasang
+              aplikasinya langsung di perangkat.
+            </p>
+          </div>
+
+          <div class="steps-grid" data-reveal data-stagger>
+            <article class="step-card">
+              <span class="step-num">01</span>
+              <h3>Buka atau pasang</h3>
+              <p>
+                Jalankan langsung di browser, pasang sebagai PWA, atau unduh installer APK dan
+                Windows di bawah.
+              </p>
+            </article>
+
+            <article class="step-card">
+              <span class="step-num">02</span>
+              <h3>Tulis dan susun</h3>
+              <p>
+                Pilih dari 112 template siap pakai, buat tabel atau papan kanban, dan hubungkan
+                antarkonsep dengan tautan wiki.
+              </p>
+            </article>
+
+            <article class="step-card">
+              <span class="step-num">03</span>
+              <h3>Masuk akun untuk sinkron</h3>
+              <p>
+                Opsional. Masuk lewat email atau Google saat Anda ingin menyinkronkan catatan antar
+                ponsel dan laptop.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-dark" id="unduh">
+        <div class="wrap">
+          <div class="section-head" data-reveal>
+            <h2>Unduh Jilid untuk perangkat Anda</h2>
+            <p>
+              Setiap rilis web, Android, dan Desktop Windows terhubung ke ruang kerja cloud yang
+              sama saat Anda masuk akun.
+            </p>
+          </div>
+
+          <div class="download-grid" data-reveal data-stagger>
+            <article class="download-card" data-platform="browser">
+              <div class="card-top">
+                <span class="platform-tag">Web & PWA</span>
+                <span class="rec-badge" hidden>Disarankan untuk perangkat ini</span>
+              </div>
+              <h3>Browser Langsung</h3>
+              <p class="card-desc">
+                Jalan langsung di Chrome, Edge, Firefox, atau Safari. Pembaruan tampil otomatis
+                melalui Service Worker tanpa perlu instal ulang.
+              </p>
+              <div class="card-meta">
+                <span>Tanpa unduhan berkas</span>
+              </div>
+              <div class="card-actions">
+                <a href="https://jilid-workspace.vercel.app" class="btn btn-primary">
+                  Buka Aplikasi Web
+                  <svg class="arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </a>
+              </div>
+              <p class="install-note">
+                Tip: buka menu browser lalu pilih Tambah ke Layar Utama atau Instal Aplikasi agar
+                terbuka seperti aplikasi native.
+              </p>
+            </article>
+
+            <article class="download-card" data-platform="android">
+              <div class="card-top">
+                <span class="platform-tag">Android 6.0+</span>
+                <span class="rec-badge" hidden>Disarankan untuk perangkat ini</span>
+              </div>
+              <h3>APK Android</h3>
+              <p class="card-desc">
+                Pembungkus Capacitor yang memuat rilis web terbaru secara langsung dan menyimpan data
+                cadangan offline di IndexedDB perangkat.
+              </p>
+              <div class="card-meta">
+                <span data-release-version>Rilis terbaru</span>
+                <span data-asset-size="Jilid-Android.apk">Berkas APK</span>
+              </div>
+              <div class="card-actions">
+                <a
+                  href="https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk"
+                  class="btn btn-primary"
+                >
+                  Unduh APK
+                  <svg class="arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </a>
+              </div>
+              <p class="install-note">
+                Izinkan "Instal dari sumber tidak dikenal" pada pemasangan pertama. Fitur halaman
+                ikut terbarui otomatis lewat aplikasi live saat online.
+              </p>
+            </article>
+
+            <article class="download-card" data-platform="windows">
+              <div class="card-top">
+                <span class="platform-tag">Windows 10 / 11</span>
+                <span class="rec-badge" hidden>Disarankan untuk perangkat ini</span>
+              </div>
+              <h3>Desktop Windows</h3>
+              <p class="card-desc">
+                Aplikasi Electron dengan server sinkronisasi dan SQLite bawaan sebagai cadangan
+                ketika bekerja penuh secara offline di laptop.
+              </p>
+              <div class="card-meta">
+                <span data-release-version>Rilis terbaru</span>
+                <span data-asset-size="Jilid-Setup-Windows.exe">Installer .exe</span>
+              </div>
+              <div class="card-actions">
+                <a
+                  href="https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe"
+                  class="btn btn-primary"
+                >
+                  Unduh Installer
+                  <svg class="arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </a>
+                <a
+                  href="https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Portable-Windows.exe"
+                  class="btn btn-dark-ghost"
+                >
+                  Versi portable (<span data-asset-size="Jilid-Portable-Windows.exe">exe</span>)
+                </a>
+              </div>
+              <p class="install-note">
+                SmartScreen bisa muncul karena installer belum memakai sertifikat kode berbayar.
+                Klik Info lainnya lalu Tetap jalankan bila Anda memercayai sumber ini.
+              </p>
+            </article>
+          </div>
+
+          <div class="download-footer" data-reveal>
+            <a
+              href="https://github.com/Andrenzz/jilid-workspace/releases"
+              class="text-link-light"
+            >
+              Lihat semua rilis di GitHub Releases
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="sumber">
+        <div class="wrap">
+          <div class="source-layout" data-reveal>
+            <div class="source-info">
+              <h2>Kode sumbernya terbuka</h2>
+              <p>
+                Seluruh kode antarmuka, pembungkus Android dan Windows, serta skrip build
+                tersedia terbuka di GitHub di bawah lisensi MIT. Siapa saja boleh memeriksa cara
+                data ditangani, membuat fork, atau menyumbang perbaikan.
+              </p>
+              <div class="chip-row" aria-label="Teknologi utama">
+                <span class="chip">Lisensi MIT</span>
+                <span class="chip">React 19</span>
+                <span class="chip">Vite 6</span>
+                <span class="chip">Supabase</span>
+                <span class="chip">Capacitor 7</span>
+                <span class="chip">Electron</span>
+                <span class="chip">Vercel</span>
+              </div>
+              <div class="source-actions">
+                <a
+                  href="https://github.com/Andrenzz/jilid-workspace"
+                  class="btn btn-primary"
+                >
+                  Buka Repositori GitHub
+                  <svg class="arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </a>
+              </div>
+            </div>
+
+            <div class="clone-panel">
+              <div class="clone-label">Salin repositori ke komputer Anda</div>
+              <div class="clone-box">
+                <code>git clone https://github.com/Andrenzz/jilid-workspace.git</code>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  id="copy-clone-btn"
+                  aria-label="Salin perintah git clone"
+                >
+                  Salin
+                </button>
+              </div>
+              <p class="clone-note">
+                Atau kunjungi tab Actions di repositori untuk melihat riwayat build APK Android
+                dan Desktop Windows secara langsung.
+              </p>
+              <div id="copy-status" class="sr-only" aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-muted" id="privasi">
+        <div class="wrap">
+          <div class="privacy-box" data-reveal>
+            <h2>Catatan tentang data dan privasi</h2>
+            <ul class="privacy-list">
+              <li>
+                <strong>Penyimpanan lokal utama:</strong> seluruh lembar dan basis data dicatat di
+                IndexedDB peramban atau aplikasi perangkat Anda sebelum disentuh jaringan.
+              </li>
+              <li>
+                <strong>Sinkronisasi akun:</strong> bila Anda memilih masuk akun, lembar dan jadwal
+                pengingat disimpan di Supabase (region Singapura) dengan Row Level Security
+                sehingga hanya pemilik akun yang bisa membaca datanya.
+              </li>
+              <li>
+                <strong>Nomor WhatsApp:</strong> nomor tujuan dan token bot hanya dipakai untuk
+                mengirim pesan peringatan tugas yang Anda jadwalkan sendiri.
+              </li>
+              <li>
+                <strong>Tanpa iklan:</strong> aplikasi dan situs ini tidak memuat skrip iklan. Font
+                antarmuka dimuat dari Google Fonts.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <svg width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect width="64" height="64" rx="12" fill="#F6F1E9" />
+            <rect x="13" y="10" width="8" height="44" rx="2" fill="#9E3B24" />
+            <path
+              d="M23 10H46C48.2091 10 50 11.7909 50 14V50C50 52.2091 48.2091 54 46 54H23V10Z"
+              fill="#FBF8F3"
+              stroke="#1B1917"
+              stroke-width="2.5"
+            />
+          </svg>
+          <span>Jilid</span>
+        </div>
+
+        <nav class="footer-links" aria-label="Tautan kaki halaman">
+          <a href="https://jilid-workspace.vercel.app">Aplikasi Web</a>
+          <a href="https://github.com/Andrenzz/jilid-workspace/releases">Rilis</a>
+          <a href="https://github.com/Andrenzz/jilid-workspace">Kode Sumber</a>
+          <a href="#privasi">Privasi</a>
+        </nav>
+
+        <div class="footer-credit">Dibuat oleh Andrea · 2026</div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

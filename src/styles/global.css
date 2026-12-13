@@ -155,7 +155,7 @@ textarea {
   font-size: var(--text-sm);
   font-weight: 500;
   text-decoration: none;
-  transition: background-color 120ms ease, border-color 120ms ease, transform 90ms ease;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
@@ -164,7 +164,7 @@ textarea {
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .btn-primary {
@@ -1366,7 +1366,7 @@ textarea {
     z-index: 75;
     box-shadow: var(--shadow-overlay);
     transform: translateX(-105%);
-    transition: transform 160ms ease;
+    transition: transform var(--dur-slow) var(--ease-out);
   }
 
   .binder-rail.is-drawer-open {
@@ -1579,6 +1579,89 @@ textarea {
     bottom: calc(74px + env(safe-area-inset-bottom));
     max-width: none;
   }
+}
+
+/* Purposeful App Motion (MOTION 2) */
+@keyframes jl-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes jl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes jl-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes jl-toast {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.modal-backdrop {
+  animation: jl-fade var(--dur-base) var(--ease-out) both;
+}
+
+.modal-card {
+  animation: jl-rise var(--dur-slow) var(--ease-out) both;
+}
+
+.toast-banner {
+  animation: jl-toast var(--dur-base) var(--ease-out) both;
+}
+
+.update-banner,
+.due-banner,
+.trash-banner {
+  animation: jl-drop var(--dur-slow) var(--ease-out) both;
+}
+
+.empty-studio {
+  animation: jl-rise 420ms var(--ease-out) both;
+}
+
+.sheet-enter {
+  animation: jl-fade var(--dur-base) var(--ease-out) both;
+}
+
+.tpl-item {
+  animation: jl-rise var(--dur-slow) var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 14) * 18ms);
+}
+
+.palette-item {
+  transition: background-color var(--dur-fast) ease;
+}
+
+html.is-theme-switching,
+html.is-theme-switching * {
+  transition: background-color 280ms ease, color 280ms ease, border-color 280ms ease !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

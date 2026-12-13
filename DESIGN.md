@@ -1,8 +1,8 @@
 # DESIGN.md: Jilid (Editorial Studio)
 
-Reading this as: Cross-platform personal and family workspace (Browser, Laptop, Android APK) for everyday all-age users, in an Editorial Studio binder-and-folio style, dial ENERGY 2 / RHYTHM 2 / MOTION 1.
+Reading this as: Cross-platform personal and family workspace (Browser, Laptop, Android APK) for everyday all-age users, in an Editorial Studio binder-and-folio style, dial ENERGY 2 / RHYTHM 2 / MOTION 2.
 
-Dial: ENERGY 2 / RHYTHM 2 / MOTION 1
+Dial: ENERGY 2 / RHYTHM 2 / MOTION 2
 
 ## Brand & Identity
 - **Product Name:** Jilid
@@ -50,7 +50,28 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 1
 - **Radii:** `2px` (tags, inputs, inline badges), `6px` (buttons, cards, blocks), `10px` (modals and mobile drawer). No uniform pill shapes everywhere.
 - **Elevation:** Flat paper surfaces by default; subtle shadow (`0 12px 32px rgba(27, 25, 23, 0.14)`) reserved strictly for floating menus, command palette, modals, and mobile slide-over drawer.
 - **Glass & Glow:** None (`0` blur glass, `0` glow).
-- **Motion (MOTION 1):** Crisp hover/active/focus transitions only (`120ms ease`), completely disabled under `prefers-reduced-motion: reduce`.
+- **Motion (MOTION 2):** Animasi berbasis tujuan memakai `transform` dan `opacity` saja dengan token `--ease-out: cubic-bezier(0.22, 1, 0.36, 1)`, `--dur-fast: 140ms`, `--dur-base: 220ms`, `--dur-slow: 320ms`. Tanpa loop tak berujung, dan seluruhnya dimatikan di bawah `@media (prefers-reduced-motion: reduce)`:
+  - **Modal entry (`.modal-backdrop`, `.modal-card`):** menandai perpindahan fokus pengguna ke dialog aktif.
+  - **Drawer slide (`.binder-rail` mobile):** menunjukkan asal spasial navigasi dari sisi kiri layar.
+  - **Toast & banner (`.toast-banner`, `.update-banner`, `.due-banner`, `.trash-banner`):** menarik perhatian sekilas ke perubahan status atau pembaruan aplikasi.
+  - **Sheet switch fade (`.sheet-enter`):** mengonfirmasi perpindahan konteks lembar catatan tanpa lompatan mendadak.
+  - **Template stagger (`.tpl-item`):** memandu mata memindai daftar 112 template secara berurutan.
+  - **Theme crossfade (`html.is-theme-switching`):** menghindari kilatan mendadak saat bertukar tema terang dan gelap.
+
+## Situs Promosi (site/)
+
+Reading this as: Situs promosi dan pusat unduhan terbuka untuk calon pengguna lintas platform, dalam bahasa visual Editorial Studio yang sama, dial ENERGY 3 / RHYTHM 3 / MOTION 3.
+
+Dial: ENERGY 3 / RHYTHM 3 / MOTION 3
+
+- **Motion (MOTION 3):** Hanya menganimasikan `transform` dan `opacity`, dimatikan di bawah `prefers-reduced-motion: reduce`, tanpa loop tak berujung:
+  - **Header scroll state (`.is-scrolled`):** memisahkan bar navigasi lengket ketika halaman mulai digulir.
+  - **Hero word reveal:** memecah judul utama per kata secara berurutan agar mata mengikuti urutan baca dari kiri ke kanan, diikuti keterangan, tombol utama, dan baris versi rilis.
+  - **Hero frame entry & scroll parallax:** bingkai pratinjau desktop dan ponsel masuk dengan kedalaman ruang lalu bergerak halus (`rAF` throttled pada lebar `>= 820px`) untuk memisahkan latar depan dari latar kertas.
+  - **Section reveal & stagger (`[data-reveal]`, `[data-stagger]`):** hanya memunculkan kepala bagian, grup kartu, dan pita unduhan sekali saat masuk viewport agar fokus pembaca terarah.
+  - **Interactive preview switcher (`#pratinjau`, `@keyframes preview-swap`):** transisi halus `opacity` + `translateX`/`scale` (`420ms var(--ease-out)`) ketika pengguna berpindah tab fitur atau menyalakan putar pratinjau manual.
+  - **Stat count-up (`[data-count]`):** menghitung `112` template, `3` platform, dan `6` fitur unggulan sekali saat terlihat untuk menegaskan skala nyata produk.
+  - **Card lift & arrow nudge:** memberi umpan balik taktil pada elemen interaktif saat hover atau fokus keyboard.
 
 ## One-Line Design Reasons (R-31)
 - **Color:** Warm archival paper (`#F6F1E9`) and terracotta ink (`#9E3B24`) reduce glare during long writing sessions while keeping high WCAG AA contrast and a distinct editorial look.

@@ -8,6 +8,8 @@ on:
 jobs:
   android-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,7 +37,7 @@ jobs:
       - name: Build APK
         env:
           JILID_VERSION_CODE: ${{ github.run_number }}
-          JILID_VERSION_NAME: 1.3.${{ github.run_number }}
+          JILID_VERSION_NAME: 1.4.${{ github.run_number }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -49,7 +51,18 @@ jobs:
           else
             ./gradlew assembleDebug
           fi
+      - name: Publish release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1)
+          [ -z "$APK" ] && APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n1)
+          cp "$APK" Jilid-Android.apk
+          TAG="v$(node -p "require('./package.json').version")"
+          gh release create "$TAG" --title "Jilid $TAG" --notes "Rilis otomatis dari GitHub Actions. Unduh APK untuk Android atau installer untuk Windows." --latest || true
+          gh release upload "$TAG" Jilid-Android.apk --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: jilid-android-apk
-          path: android/app/build/outputs/apk/**/*.apk
+          path: Jilid-Android.apk
