@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "1.6.0",
-  "buildNumber": 100,
-  "nativeApkBuild": 100,
+  "version": "1.6.1",
+  "buildNumber": 101,
+  "nativeApkBuild": 101,
   "releaseDate": "2026-12-13",
-  "changelog": "Pembaruan otomatis Web OTA serta unduh dan pasang update APK Android dan Windows Desktop langsung dari dalam aplikasi.",
+  "changelog": "Perbaikan layar atas Android 15 agar topbar tidak tertutup status bar notifikasi dan tombol kembali mudah diklik.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

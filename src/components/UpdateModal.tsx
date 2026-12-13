@@ -144,7 +144,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
       >
         <div className="modal-head">
           <div>
-            <h2 id="update-modal-title">Pembaruan Langsung Aplikasi</h2>
+            <h2 id="update-modal-title">
+              {isNativeUpdateAvailable ? 'Pengumuman Pembaruan Aplikasi' : 'Pembaruan Langsung Aplikasi'}
+            </h2>
             <p className="modal-sub">
               Perbarui versi web secara otomatis (OTA), atau unduh dan pasang pembaruan APK
               Android serta Windows Desktop langsung dari dalam aplikasi.
@@ -162,6 +164,14 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
         </div>
 
         <div className="modal-form">
+          {isNativeUpdateAvailable && remoteInfo && (
+            <div role="alert" className="alert-box alert-box--ok">
+              <strong>Pengumuman Pembaruan APK v{remoteInfo.version}:</strong> {remoteInfo.changelog}{' '}
+              Ketuk tombol Unduh & Pasang di bawah untuk memperbarui langsung tanpa menghapus
+              data.
+            </div>
+          )}
+
           <div className="account-box">
             <strong>
               Versi terpasang: v{CLIENT_APP_VERSION} (build {CLIENT_BUILD_NUMBER})

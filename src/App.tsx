@@ -354,6 +354,19 @@ export const App: React.FC = () => {
           setSyncStatus('local');
         }
 
+        getInstalledNativeInfo()
+          .then((nativeInfo) => {
+            if (!cancelled && typeof document !== 'undefined') {
+              document.documentElement.classList.toggle(
+                'is-legacy-android-inset',
+                nativeInfo.platform === 'android' &&
+                  nativeInfo.versionCode > 0 &&
+                  nativeInfo.versionCode < 101
+              );
+            }
+          })
+          .catch(() => {});
+
         checkAllUpdatesRef.current(false);
       } catch (err) {
         if (!cancelled) {
@@ -404,8 +417,33 @@ export const App: React.FC = () => {
         ]);
 
         setLatestRemoteVer(remoteVer);
+        const isLegacyAndroid =
+          installedNative.platform === 'android' &&
+          installedNative.versionCode > 0 &&
+          installedNative.versionCode < 101;
+        if (typeof document !== 'undefined') {
+          document.documentElement.classList.toggle('is-legacy-android-inset', isLegacyAndroid);
+        }
+
         const nativeUpdate = needsNativeBinaryUpdate(remoteVer, installedNative);
         setNeedsNativeUpdate(nativeUpdate);
+
+        if (nativeUpdate) {
+          setHasAppUpdate(true);
+          setDismissedUpdateBanner(false);
+          const announceKey = String(remoteVer?.nativeApkBuild || remoteVer?.version || '');
+          if (
+            announceKey &&
+            typeof localStorage !== 'undefined' &&
+            localStorage.getItem('jilid_announced_native_build') !== announceKey
+          ) {
+            localStorage.setItem('jilid_announced_native_build', announceKey);
+            setUpdateModalOpen(true);
+            announce(
+              `Pembaruan APK v${remoteVer?.version || ''} tersedia. Perbarui aplikasi agar tampilan HP tidak tertutup bar notifikasi.`
+            );
+          }
+        }
 
         const webOtaAvailable = hasNewerUpdate(remoteVer) || swState.hasWaitingSw;
         if (webOtaAvailable) {
@@ -433,9 +471,6 @@ export const App: React.FC = () => {
               applySwUpdateAndReload();
             }, 1200);
           }
-        } else if (nativeUpdate) {
-          setHasAppUpdate(true);
-          setDismissedUpdateBanner(false);
         }
       } catch {
         // Ignore transient update check failures offline.

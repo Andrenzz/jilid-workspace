@@ -77,6 +77,15 @@ export async function getInstalledNativeInfo(): Promise<InstalledNativeInfo> {
     }
   }
 
+  if (Capacitor.isNativePlatform()) {
+    return {
+      platform: 'android',
+      versionName: '1.5.x',
+      versionCode: 11,
+      canInstall: false,
+    };
+  }
+
   const bridge = getElectronBridge();
   if (bridge && typeof bridge.getAppVersion === 'function') {
     try {
