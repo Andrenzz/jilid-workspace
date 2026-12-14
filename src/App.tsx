@@ -42,6 +42,7 @@ import {
   needsNativeBinaryUpdate,
 } from './lib/nativeUpdater';
 import { decryptSheetPayload, encryptSheetPayload } from './lib/cryptoLock';
+import { installTapFeedback } from './lib/tapFeedback';
 import {
   cancelDeviceReminderNotification,
   scheduleDeviceReminderNotification,
@@ -280,6 +281,8 @@ export const App: React.FC = () => {
     void sendDeviceNotification(title, body, undefined, notifSoundRef.current);
   }, []);
 
+  useEffect(() => installTapFeedback(), []);
+
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', theme);
@@ -298,6 +301,8 @@ export const App: React.FC = () => {
     }
   }, [theme, appPrefs]);
 
+  useEffect(() => installTapFeedback(), []);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 1024px)');
@@ -306,6 +311,8 @@ export const App: React.FC = () => {
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
   }, []);
+
+  useEffect(() => installTapFeedback(), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -480,11 +487,15 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => installTapFeedback(), []);
+
   useEffect(() => {
     if (activeSheetId !== null) {
       setKv('activeSheetId', activeSheetId);
     }
   }, [activeSheetId]);
+
+  useEffect(() => installTapFeedback(), []);
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -579,6 +590,8 @@ export const App: React.FC = () => {
   checkAllUpdatesRef.current = checkAllUpdates;
 
   // Periodic + focus/foreground Auto-OTA and Native Update check.
+  useEffect(() => installTapFeedback(), []);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       checkAllUpdates(true);
@@ -608,6 +621,8 @@ export const App: React.FC = () => {
   }, [checkAllUpdates]);
 
   // Keep Supabase auth state synchronized across OAuth redirects and token refreshes.
+  useEffect(() => installTapFeedback(), []);
+
   useEffect(() => {
     if (!isSupabaseEnabled()) return;
     const sb = getSupabase();
@@ -628,6 +643,8 @@ export const App: React.FC = () => {
   }, []);
 
   // Client scheduler: runs when offline, in local mode, or in serverless Supabase mode.
+  useEffect(() => installTapFeedback(), []);
+
   useEffect(() => {
     const interval = window.setInterval(() => {
       if (!isSupabaseEnabled() && sessionRef.current && wsConnected) return;
@@ -707,6 +724,8 @@ export const App: React.FC = () => {
     return () => window.clearInterval(interval);
   }, [wsConnected, triggerBrowserNotification]);
 
+  useEffect(() => installTapFeedback(), []);
+
   useEffect(() => {
     const now = Date.now();
     for (const item of reminders) {
@@ -723,6 +742,8 @@ export const App: React.FC = () => {
       }
     }
   }, [reminders, notifSound]);
+
+  useEffect(() => installTapFeedback(), []);
 
   useEffect(() => {
     const user = session?.user;
@@ -881,6 +902,8 @@ export const App: React.FC = () => {
     },
     [mergeIncomingSheets]
   );
+
+  useEffect(() => installTapFeedback(), []);
 
   useEffect(() => {
     if (!session || !deviceId) {
@@ -1670,6 +1693,8 @@ export const App: React.FC = () => {
   const completeSessionLoginRef = useRef(completeSessionLogin);
   completeSessionLoginRef.current = completeSessionLogin;
 
+  useEffect(() => installTapFeedback(), []);
+
   useEffect(() => {
     if (!isSupabaseEnabled() || !Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('App')) {
       return;
@@ -1861,6 +1886,8 @@ export const App: React.FC = () => {
       await sbSaveMyProfile(sessionRef.current.user.id, { introSoundEnabled: enabled }).catch(() => {});
     }
   };
+
+  useEffect(() => installTapFeedback(), []);
 
   useEffect(() => {
     const sid = activeSheet?.id;
@@ -2214,15 +2241,32 @@ export const App: React.FC = () => {
                   </div>
                 )}
 
+                <div
+                  key={activeTab === 'doc' ? `doc-${activeSheet?.id || 'empty'}` : activeTab}
+                  className="tab-view-enter"
+                >
                 {activeTab === 'home' ? (
                   <HomeDashboard
                     language={appPrefs.language}
                     userName={localProfileDraft.displayName || session?.user.name || null}
                     sheets={sheets}
                     sharedSheets={sharedSheets}
+                    reminders={reminders}
                     onOpenSheet={handleSelectAndOpenSheet}
                     onGoCreateTab={() => setActiveTab('create')}
                     onLoadStarter={handleLoadStarter}
+                    onCompleteReminder={(id) => void handleUpdateReminder(id, { status: 'done' })}
+                    onSnoozeReminder={(id) => {
+                      const target = reminders.find((r) => r.id === id);
+                      if (target) {
+                        void handleUpdateReminder(id, {
+                          status: 'pending',
+                          dueAt: Date.now() + 10 * 60 * 1000,
+                          waStatus: target.sendWhatsapp ? 'pending' : 'none',
+                        });
+                      }
+                    }}
+                    onOpenReminders={() => setReminderModalOpen(true)}
                   />
                 ) : activeTab === 'create' ? (
                   <CreateHubView
@@ -2287,9 +2331,22 @@ export const App: React.FC = () => {
                     userName={localProfileDraft.displayName || session?.user.name || null}
                     sheets={sheets}
                     sharedSheets={sharedSheets}
+                    reminders={reminders}
                     onOpenSheet={handleSelectAndOpenSheet}
                     onGoCreateTab={() => setActiveTab('create')}
                     onLoadStarter={handleLoadStarter}
+                    onCompleteReminder={(id) => void handleUpdateReminder(id, { status: 'done' })}
+                    onSnoozeReminder={(id) => {
+                      const target = reminders.find((r) => r.id === id);
+                      if (target) {
+                        void handleUpdateReminder(id, {
+                          status: 'pending',
+                          dueAt: Date.now() + 10 * 60 * 1000,
+                          waStatus: target.sendWhatsapp ? 'pending' : 'none',
+                        });
+                      }
+                    }}
+                    onOpenReminders={() => setReminderModalOpen(true)}
                   />
                 ) : isLockedInView ? (
                   <SheetLockView title={activeSheet.title} onUnlock={handleUnlockActiveSheet} />
@@ -2381,6 +2438,7 @@ export const App: React.FC = () => {
                     </div>
                   </>
                 )}
+                </div>
               </div>
             </main>
 

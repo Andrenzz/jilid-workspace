@@ -100,16 +100,41 @@ export const GuidedTourOverlay: React.FC<GuidedTourOverlayProps> = ({
       return;
     }
 
+    let rafId = 0;
     const measure = () => {
       const candidates = Array.from(document.querySelectorAll(activeStep.selector));
-      let matchedRect: DOMRect | null = null;
+      const isCompact = window.innerWidth <= 1024;
+      const visibleMatches: Array<{ el: Element; r: DOMRect; priority: number }> = [];
+
       for (const el of candidates) {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0 || r.height > 0) {
-          matchedRect = r;
-          break;
+        const st = window.getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) {
+          continue;
         }
+        const r = el.getBoundingClientRect();
+        if (
+          r.width <= 0 ||
+          r.height <= 0 ||
+          r.right <= 4 ||
+          r.left >= window.innerWidth - 4 ||
+          r.bottom <= 4 ||
+          r.top >= window.innerHeight - 4
+        ) {
+          continue;
+        }
+        const inBottomNav = Boolean(el.closest('.mobile-bottom-nav'));
+        const inSidebar = Boolean(el.closest('.binder-rail, .binder-sidebar'));
+        let priority = 1;
+        if (isCompact) {
+          priority = inBottomNav ? 0 : inSidebar ? 2 : 1;
+        } else {
+          priority = inSidebar ? 0 : inBottomNav ? 2 : 1;
+        }
+        visibleMatches.push({ el, r, priority });
       }
+
+      visibleMatches.sort((a, b) => a.priority - b.priority);
+      const matchedRect = visibleMatches[0]?.r ?? null;
       if (!matchedRect) {
         setRect(null);
         return;
@@ -123,9 +148,11 @@ export const GuidedTourOverlay: React.FC<GuidedTourOverlayProps> = ({
     };
 
     measure();
+    rafId = window.requestAnimationFrame(measure);
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => {
+      window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
     };
@@ -143,11 +170,11 @@ export const GuidedTourOverlay: React.FC<GuidedTourOverlayProps> = ({
     }
   };
 
-  const tooltipTop = rect
-    ? rect.top > window.innerHeight * 0.55
-      ? Math.max(24, rect.top - 190)
-      : Math.min(window.innerHeight - 210, rect.top + rect.height + 14)
-    : 120;
+  const tooltipStyle: React.CSSProperties = rect
+    ? rect.top > window.innerHeight * 0.52
+      ? { bottom: Math.max(16, window.innerHeight - rect.top + 14), top: 'auto' }
+      : { top: Math.min(window.innerHeight - 230, rect.top + rect.height + 14), bottom: 'auto' }
+    : { top: 120, bottom: 'auto' };
 
   return (
     <div
@@ -173,13 +200,19 @@ export const GuidedTourOverlay: React.FC<GuidedTourOverlayProps> = ({
         />
       )}
 
-      <div className="tour-tooltip-card" style={{ top: tooltipTop }}>
+      <div key={stepIdx} className="tour-tooltip-card" style={tooltipStyle}>
         <div className="tour-tooltip-meta">
           <span>
             Langkah {stepIdx + 1} / {steps.length}
           </span>
-          <button type="button" className="tour-skip-link" onClick={onSkip}>
-            {t(language, 'skipTour')}
+          <button
+            type="button"
+            className="tour-close-x"
+            onClick={onSkip}
+            aria-label="Tutup tur"
+            title="Tutup tur"
+          >
+            &times;
           </button>
         </div>
         <h3>{activeStep.title}</h3>

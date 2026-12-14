@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "2.0.0",
-  "buildNumber": 110,
+  "version": "2.0.1",
+  "buildNumber": 111,
   "nativeApkBuild": 110,
   "releaseDate": "2026-12-14",
-  "changelog": "Jilid 2.0: Taskbar 5 tab dengan Home kartu visual, tombol Tambah tengah (AI & template), Teman & Obrolan Grup, Catatan Bersama, @Mention, Komentar Blok, Riwayat Versi, Embed Media/PDF, Publish to Web, kustomisasi Wallpaper/Font/Bahasa, dan tur panduan interaktif.",
+  "changelog": "Jilid 2.0.1: Perbaikan sorotan Tur Panduan interaktif, bilah atas ponsel lebih lega dengan ikon lonceng, hitungan detik mundur pengingat aktif di Beranda, serta efek sentuhan riak dan transisi tab mulus.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

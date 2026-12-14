@@ -483,6 +483,11 @@ section[id] {
   border-color: var(--ink-primary);
 }
 
+.preview-tab:active,
+.feature-card:active {
+  transform: scale(0.97);
+}
+
 .preview-tab[aria-selected='true'] {
   background: var(--accent);
   border-color: var(--accent);

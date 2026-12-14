@@ -104,12 +104,12 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           type="button"
-          className="btn btn-sm"
+          className="btn btn-sm topbar-hide-mobile"
           onClick={onOpenSearch}
           aria-label="Cari catatan dan basis data (Ctrl+K)"
         >
           <SearchIcon size={16} />
-          <span className="topbar-hide-mobile">Cari... (Ctrl+K)</span>
+          <span>Cari... (Ctrl+K)</span>
         </button>
 
         <button
@@ -149,10 +149,26 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="sync-pill"
           onClick={onOpenSync}
           aria-label={`Status sinkronisasi: ${getSyncLabel(syncStatus, pendingCount)}`}
+          title={getSyncLabel(syncStatus, pendingCount)}
         >
           <span className={`sync-dot sync-dot--${syncStatus}`} aria-hidden="true" />
           <SyncIcon size={15} />
-          <span>{getSyncLabel(syncStatus, pendingCount)}</span>
+          <span className="sync-pill-label">{getSyncLabel(syncStatus, pendingCount)}</span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon topbar-mobile-bell"
+          onClick={onOpenReminders}
+          aria-label="Pengingat dan Bot WhatsApp"
+          title="Pengingat & Bot WA"
+        >
+          <BellIcon size={18} />
+          {pendingReminderCount > 0 && (
+            <span className="topbar-bell-badge" aria-hidden="true">
+              {pendingReminderCount > 9 ? '9+' : pendingReminderCount}
+            </span>
+          )}
         </button>
 
         <button
@@ -195,7 +211,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           type="button"
-          className="btn btn-ghost btn-icon"
+          className="btn btn-ghost btn-icon topbar-hide-mobile"
           onClick={onToggleTheme}
           aria-pressed={theme === 'dark'}
           aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
