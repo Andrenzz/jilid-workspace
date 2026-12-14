@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { t } from '../lib/i18n';
+import { getLanguageLocale, LANGUAGE_OPTIONS, t } from '../lib/i18n';
 import {
   NOTIFICATION_SOUND_OPTIONS,
   playIntroSignatureSound,
@@ -42,6 +42,8 @@ interface ProfileSettingsViewProps {
   onOpenReminders: () => void;
   onOpenSync: () => void;
   onOpenUpdates: () => void;
+  onOpenOnboarding?: () => void;
+  onOpenSetPassword?: () => void;
 }
 
 const WALLPAPERS = [
@@ -96,10 +98,10 @@ function makeInitials(name: string): string {
   return (parts[0] || 'J').slice(0, 2).toUpperCase();
 }
 
-function formatJoinedDate(iso: string): string {
+function formatJoinedDate(iso: string, lang: AppLanguage): string {
   const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return 'Baru bergabung';
-  return new Date(ts).toLocaleDateString('id-ID', {
+  if (!Number.isFinite(ts)) return t(lang, 'justNow');
+  return new Date(ts).toLocaleDateString(getLanguageLocale(lang), {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -127,6 +129,8 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   onOpenReminders,
   onOpenSync,
   onOpenUpdates,
+  onOpenOnboarding,
+  onOpenSetPassword,
 }) => {
   const [subTab, setSubTab] = useState<ProfileSettingsSubTab>(initialSubTab);
   const [displayName, setDisplayName] = useState(profile.displayName);
@@ -183,12 +187,12 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
       <div className="home-feed-head">
         <h1 id="profile-settings-title">{t(prefs.language, 'profileTabTitle')}</h1>
         <p className="home-feed-sub">
-          {user ? `Akun aktif: ${user.email}` : 'Mode lokal perangkat'} · Bergabung sejak{' '}
-          {formatJoinedDate(profile.joinedAt)}
+          {user ? `${user.email}` : t(prefs.language, 'syncLocal')} ·{' '}
+          {formatJoinedDate(profile.joinedAt, prefs.language)}
         </p>
       </div>
 
-      <div className="auth-tabs" role="tablist" aria-label="Menu profil dan pengaturan">
+      <div className="auth-tabs" role="tablist" aria-label={t(prefs.language, 'profileTabTitle')}>
         <button
           type="button"
           role="tab"
@@ -196,7 +200,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
           className="view-tab"
           onClick={() => setSubTab('profile')}
         >
-          Profil Saya
+          {t(prefs.language, 'profileSubProfile')}
         </button>
         <button
           type="button"
@@ -205,7 +209,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
           className="view-tab"
           onClick={() => setSubTab('appearance')}
         >
-          Wallpaper, Font &amp; Bahasa
+          {t(prefs.language, 'profileSubAppearance')}
         </button>
         <button
           type="button"
@@ -214,7 +218,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
           className="view-tab"
           onClick={() => setSubTab('sound')}
         >
-          Suara &amp; Sistem
+          {t(prefs.language, 'profileSubSound')}
         </button>
       </div>
 
@@ -257,7 +261,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 {statusText && <p className="profile-status-badge">{statusText}</p>}
                 {bio && <p className="profile-bio-text">{bio}</p>}
                 <div className="profile-meta-chips">
-                  <span>Bergabung sejak {formatJoinedDate(profile.joinedAt)}</span>
+                  <span>{formatJoinedDate(profile.joinedAt, prefs.language)}</span>
                   {location && <span>Lokasi: {location}</span>}
                   {website && <span>{website}</span>}
                 </div>
@@ -456,20 +460,23 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
 
             <div className="tpl-controls" style={{ marginBottom: 0 }}>
               <div className="field-group" style={{ flex: '1 1 180px' }}>
-                <label htmlFor="pref-language">Pilihan Bahasa</label>
+                <label htmlFor="pref-language">{t(prefs.language, 'appearanceLanguage')}</label>
                 <select
                   id="pref-language"
                   className="field-control"
                   value={prefs.language}
                   onChange={(e) => onUpdatePrefs({ language: e.target.value as AppLanguage })}
                 >
-                  <option value="id">Bahasa Indonesia</option>
-                  <option value="en">English</option>
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div className="field-group" style={{ flex: '1 1 180px' }}>
-                <label htmlFor="pref-font">Jenis Huruf (Font)</label>
+                <label htmlFor="pref-font">{t(prefs.language, 'appearanceFont')}</label>
                 <select
                   id="pref-font"
                   className="field-control"
@@ -624,19 +631,29 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
           </div>
 
           <div className="home-panel modal-form">
-            <h2>Akun, Panduan &amp; Pembaruan</h2>
+            <h2>{t(prefs.language, 'accountGuidesTitle')}</h2>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-sm" onClick={onOpenSync}>
-                Sinkronisasi &amp; Akun
+                {t(prefs.language, 'syncAccountBtn')}
               </button>
+              {user && onOpenSetPassword && (
+                <button type="button" className="btn btn-sm" onClick={onOpenSetPassword}>
+                  {t(prefs.language, 'setChangePasswordBtn')}
+                </button>
+              )}
               <button type="button" className="btn btn-sm" onClick={onOpenReminders}>
-                Pengingat &amp; Bot WA
+                {t(prefs.language, 'sidebarRemindersWa')}
               </button>
+              {onOpenOnboarding && (
+                <button type="button" className="btn btn-sm" onClick={onOpenOnboarding}>
+                  {t(prefs.language, 'reopenWelcomeBtn')}
+                </button>
+              )}
               <button type="button" className="btn btn-sm" onClick={onStartGuidedTour}>
-                Ulangi Tur Panduan
+                {t(prefs.language, 'replayTourBtn')}
               </button>
               <button type="button" className="btn btn-primary btn-sm" onClick={onOpenUpdates}>
-                Cek Pembaruan Aplikasi
+                {t(prefs.language, 'checkUpdatesBtn')}
               </button>
             </div>
           </div>

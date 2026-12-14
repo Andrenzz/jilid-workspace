@@ -47,6 +47,119 @@ function makeCodedError(message: string, code?: string): Error & { code?: string
   return err;
 }
 
+const REMEMBER_ME_KEY = 'jilid_remember_me';
+const SAVED_EMAIL_KEY = 'jilid_saved_email';
+const EPHEMERAL_MARKER_KEY = 'jilid_ephemeral_active';
+
+export function getRememberMe(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.localStorage.getItem(REMEMBER_ME_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setRememberMe(remember: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(REMEMBER_ME_KEY, remember ? '1' : '0');
+    if (!remember) {
+      window.sessionStorage.setItem(EPHEMERAL_MARKER_KEY, '1');
+      window.localStorage.removeItem(SAVED_EMAIL_KEY);
+    } else {
+      window.sessionStorage.removeItem(EPHEMERAL_MARKER_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+export function getSavedLoginEmail(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    if (!getRememberMe()) return '';
+    return window.localStorage.getItem(SAVED_EMAIL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveLoginEmail(email: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (getRememberMe() && email.trim()) {
+      window.localStorage.setItem(SAVED_EMAIL_KEY, email.trim().toLowerCase());
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function markEphemeralSessionActive(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(EPHEMERAL_MARKER_KEY, '1');
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function clearEphemeralSessionMarker(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(EPHEMERAL_MARKER_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function isEphemeralSessionExpired(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return !getRememberMe() && window.sessionStorage.getItem(EPHEMERAL_MARKER_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+const adaptiveAuthStorage = {
+  getItem(key: string): string | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      if (getRememberMe()) {
+        return window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key);
+      }
+      return window.sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem(key: string, value: string): void {
+    if (typeof window === 'undefined') return;
+    try {
+      if (getRememberMe()) {
+        window.localStorage.setItem(key, value);
+        window.sessionStorage.removeItem(key);
+      } else {
+        window.sessionStorage.setItem(key, value);
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage quota errors.
+    }
+  },
+  removeItem(key: string): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.removeItem(key);
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors.
+    }
+  },
+};
+
 export function getSupabase(): SupabaseClient {
   if (!isSupabaseEnabled()) {
     throw new Error('Konfigurasi Supabase belum tersedia pada build ini.');
@@ -57,6 +170,7 @@ export function getSupabase(): SupabaseClient {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        storage: adaptiveAuthStorage,
       },
     });
   }
@@ -129,15 +243,25 @@ export async function sbFetchAuthProviders(): Promise<{ email: boolean; google: 
   }
 }
 
+export function sbSessionToAuthSession(
+  sbSession: {
+    access_token: string;
+    user: Parameters<typeof mapSbUser>[0];
+  } | null
+): AuthSession | null {
+  if (!sbSession || !sbSession.user || !sbSession.access_token) return null;
+  return {
+    token: sbSession.access_token,
+    user: mapSbUser(sbSession.user),
+  };
+}
+
 export async function sbGetSession(): Promise<AuthSession | null> {
   if (!isSupabaseEnabled()) return null;
   const sb = getSupabase();
   const { data } = await sb.auth.getSession();
   if (!data.session) return null;
-  return {
-    token: data.session.access_token,
-    user: mapSbUser(data.session.user),
-  };
+  return sbSessionToAuthSession(data.session);
 }
 
 export async function sbRegister(
@@ -345,8 +469,22 @@ export async function sbHandleNativeAuthCallbackUrl(rawUrl: string): Promise<Aut
 }
 
 export async function sbLogout(): Promise<void> {
+  clearEphemeralSessionMarker();
   const sb = getSupabase();
   await sb.auth.signOut();
+}
+
+export async function sbSendPasswordReset(email: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Masukkan alamat email yang valid terlebih dahulu.');
+  }
+  const sb = getSupabase();
+  const redirectTo = isNativeApkWithOAuthBridge()
+    ? 'https://jilid-workspace.vercel.app/?apk_callback=1'
+    : window.location.origin;
+  const { error } = await sb.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
+  if (error) throw new Error(translateAuthError(error.message));
 }
 
 export async function sbUpdateProfile(name: string): Promise<AuthUser> {

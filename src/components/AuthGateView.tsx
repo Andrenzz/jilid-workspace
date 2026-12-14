@@ -1,27 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { LANGUAGE_OPTIONS, t } from '../lib/i18n';
 import {
+  getRememberMe,
+  getSavedLoginEmail,
   isSupabaseEnabled,
   sbFetchAuthProviders,
   sbLoginGoogle,
   sbSendEmailMagicLink,
+  setRememberMe,
 } from '../lib/supabaseClient';
 import { fetchAuthConfig } from '../lib/syncClient';
-import { TEMPLATES } from '../lib/templates';
-import type { AuthConfigInfo, ThemeMode } from '../types/workspace';
+import type { AppLanguage, AuthConfigInfo, ThemeMode } from '../types/workspace';
 import { GoogleMark, JilidMark, SunMoonIcon } from './Icons';
 
 interface AuthGateViewProps {
   serverUrl: string;
   theme: ThemeMode;
+  language: AppLanguage;
+  onChangeLanguage: (lang: AppLanguage) => void;
   onToggleTheme: () => void;
-  onLogin: (email: string, password: string) => Promise<void>;
-  onRegister: (name: string, email: string, password: string) => Promise<void>;
+  onLogin: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
+  onRegister: (name: string, email: string, password: string, rememberMe?: boolean) => Promise<void>;
   onContinueLocal: () => void;
 }
 
 export const AuthGateView: React.FC<AuthGateViewProps> = ({
   serverUrl,
   theme,
+  language,
+  onChangeLanguage,
   onToggleTheme,
   onLogin,
   onRegister,
@@ -30,12 +37,14 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   const cloudMode = isSupabaseEnabled();
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => getSavedLoginEmail());
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMeState] = useState(() => getRememberMe());
   const [authConfig, setAuthConfig] = useState<AuthConfigInfo | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [googlePwNeeded, setGooglePwNeeded] = useState(false);
   const [okMsg, setOkMsg] = useState('');
   const [showMagicLink, setShowMagicLink] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
@@ -62,17 +71,20 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
     e.preventDefault();
     setBusy(true);
     setErrorMsg('');
+    setGooglePwNeeded(false);
     setOkMsg('');
+    setRememberMe(rememberMe);
     try {
       if (authTab === 'login') {
-        await onLogin(email.trim(), password);
+        await onLogin(email.trim(), password, rememberMe);
       } else {
-        await onRegister(name.trim() || 'Pengguna Jilid', email.trim(), password);
+        await onRegister(name.trim() || 'Pengguna Jilid', email.trim(), password, rememberMe);
       }
     } catch (err) {
       const coded = (err as { code?: string })?.code;
       if (coded === 'google_no_password') {
         setShowMagicLink(true);
+        setGooglePwNeeded(true);
       }
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal memproses akun. Periksa data lalu coba lagi.'
@@ -101,7 +113,9 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
 
   const handleGoogleClick = async () => {
     setErrorMsg('');
+    setGooglePwNeeded(false);
     setOkMsg('');
+    setRememberMe(rememberMe);
     if (cloudMode) {
       setBusy(true);
       try {
@@ -133,27 +147,41 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
           <JilidMark size={26} />
           <span className="brand-name">Jilid</span>
         </div>
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon"
-          onClick={onToggleTheme}
-          aria-pressed={theme === 'dark'}
-          aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-          title={theme === 'dark' ? 'Mode terang' : 'Mode gelap'}
-        >
-          <SunMoonIcon dark={theme === 'dark'} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label htmlFor="auth-gate-lang" className="sr-only">
+            {t(language, 'appLanguageLabel')}
+          </label>
+          <select
+            id="auth-gate-lang"
+            className="field-control"
+            style={{ width: 'auto', minHeight: 36, padding: '4px 10px', fontSize: '0.82rem' }}
+            value={language}
+            onChange={(e) => onChangeLanguage(e.target.value as AppLanguage)}
+          >
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            onClick={onToggleTheme}
+            aria-pressed={theme === 'dark'}
+            aria-label={theme === 'dark' ? t(language, 'themeLight') : t(language, 'themeDark')}
+            title={theme === 'dark' ? t(language, 'themeLight') : t(language, 'themeDark')}
+          >
+            <SunMoonIcon dark={theme === 'dark'} />
+          </button>
+        </div>
       </div>
 
       <main className="auth-gate-main" id="main-content" tabIndex={-1}>
         <section className="auth-gate-card" aria-labelledby="auth-gate-title">
           <div className="auth-gate-intro">
-            <h1 id="auth-gate-title">Masuk ke Ruang Kerja Jilid</h1>
-            <p>
-              Daftar atau masuk sekali untuk langsung menuju Beranda Studio, memakai{' '}
-              {TEMPLATES.length} template, menjadwalkan pengingat WhatsApp, dan menyinkronkan
-              catatan di Browser, Laptop, serta Android.
-            </p>
+            <h1 id="auth-gate-title">{t(language, 'authGateTitle')}</h1>
+            <p>{t(language, 'authGateSub')}</p>
           </div>
 
           <div className="modal-tabs" role="tablist" aria-label="Pilih masuk atau daftar akun">
@@ -165,9 +193,10 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
               onClick={() => {
                 setAuthTab('login');
                 setErrorMsg('');
+                setGooglePwNeeded(false);
               }}
             >
-              Masuk
+              {t(language, 'authTabLogin')}
             </button>
             <button
               type="button"
@@ -177,19 +206,21 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
               onClick={() => {
                 setAuthTab('register');
                 setErrorMsg('');
+                setGooglePwNeeded(false);
               }}
             >
-              Daftar Akun Baru
+              {t(language, 'authTabRegister')}
             </button>
           </div>
 
           <form className="modal-form" onSubmit={handleSubmit}>
             {authTab === 'register' && (
               <div className="field-group">
-                <label htmlFor="gate-name">Nama Lengkap</label>
+                <label htmlFor="gate-name">{t(language, 'fullNameLabel')}</label>
                 <input
                   id="gate-name"
                   type="text"
+                  autoComplete="name"
                   className="field-control"
                   value={name}
                   placeholder="Mis. Andrea"
@@ -199,12 +230,13 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             )}
 
             <div className="field-group">
-              <label htmlFor="gate-email">Alamat Email</label>
+              <label htmlFor="gate-email">{t(language, 'emailLabel')}</label>
               <input
                 ref={emailInputRef}
                 id="gate-email"
                 type="email"
                 required
+                autoComplete="email"
                 className="field-control"
                 value={email}
                 placeholder="nama@contoh.com"
@@ -213,18 +245,33 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             </div>
 
             <div className="field-group">
-              <label htmlFor="gate-password">Kata Sandi (min. 6 karakter)</label>
+              <label htmlFor="gate-password">{t(language, 'passwordMinLabel')}</label>
               <input
                 id="gate-password"
                 type="password"
                 required
                 minLength={6}
+                autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
                 className="field-control"
                 value={password}
-                placeholder="Masukkan kata sandi"
+                placeholder="••••••••"
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
+
+            <label className="remember-me-row" htmlFor="gate-remember-me">
+              <input
+                id="gate-remember-me"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRememberMeState(checked);
+                  setRememberMe(checked);
+                }}
+              />
+              <span>{t(language, 'rememberMeLabel')}</span>
+            </label>
 
             {okMsg && (
               <div role="status" className="alert-box alert-box--ok">
@@ -234,16 +281,28 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
 
             {errorMsg && (
               <div role="alert" className="alert-box alert-box--err">
-                {errorMsg}
+                <p style={{ margin: 0 }}>{errorMsg}</p>
+                {googlePwNeeded && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    style={{ marginTop: 10 }}
+                    disabled={busy}
+                    onClick={handleGoogleClick}
+                  >
+                    <GoogleMark size={16} />
+                    <span>{t(language, 'googleQuickLoginForPwBtn')}</span>
+                  </button>
+                )}
               </div>
             )}
 
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {busy
-                ? 'Memproses...'
+                ? t(language, 'processingLabel')
                 : authTab === 'login'
-                ? 'Masuk & Buka Beranda'
-                : 'Daftar Akun & Buka Beranda'}
+                ? t(language, 'loginOpenHomeBtn')
+                : t(language, 'registerOpenHomeBtn')}
             </button>
 
             {cloudMode && (showMagicLink || authTab === 'login') && (
@@ -253,13 +312,13 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                 disabled={busy}
                 onClick={handleSendMagicLink}
               >
-                Kirim Tautan Masuk ke Email (Tanpa Kata Sandi)
+                {t(language, 'sendMagicLinkBtn')}
               </button>
             )}
           </form>
 
           <div className="auth-divider">
-            <span>atau</span>
+            <span>{t(language, 'orDivider')}</span>
           </div>
 
           <button
@@ -270,7 +329,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
           >
             <GoogleMark size={18} />
             <span>
-              {authTab === 'login' ? 'Masuk lewat Google' : 'Daftar lewat Google'}
+              {t(language, 'loginWithGoogleBtn')}
               {!googleReady ? ' (Butuh Aktifkan Provider)' : ''}
             </span>
           </button>
@@ -280,16 +339,9 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             catatan yang sama.
           </p>
 
-          {!googleReady && (
-            <p className="account-sub" style={{ margin: 0, textAlign: 'center' }}>
-              Daftar atau masuk pakai Email di atas langsung aktif dalam 1 detik tanpa tunggu email
-              verifikasi.
-            </p>
-          )}
-
           <div className="auth-gate-footer">
             <button type="button" className="btn btn-ghost btn-sm" onClick={onContinueLocal}>
-              Lanjutkan mode lokal tanpa akun
+              {t(language, 'continueLocalBtn')}
             </button>
           </div>
         </section>

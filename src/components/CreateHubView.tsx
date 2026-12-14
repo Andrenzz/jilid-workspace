@@ -197,19 +197,19 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
       <div className="create-quick-grid">
         <button type="button" className="create-quick-btn is-primary" onClick={onCreateDoc}>
           <PlusIcon size={18} />
-          <span>Lembar Kosong</span>
+          <span>{t(language, 'blankSheet')}</span>
         </button>
         <button type="button" className="create-quick-btn" onClick={onCreateDatabase}>
           <TableIcon size={18} />
-          <span>Basis Data</span>
+          <span>{t(language, 'databaseLabel')}</span>
         </button>
         <button type="button" className="create-quick-btn" onClick={onOpenQuickCapture}>
           <CaptureIcon size={18} />
-          <span>Tangkap Cepat</span>
+          <span>{t(language, 'quickCapture')}</span>
         </button>
         <button type="button" className="create-quick-btn" onClick={onOpenReminders}>
           <BellIcon size={18} />
-          <span>Bot WA ({activeReminders.length})</span>
+          <span>{t(language, 'waBotLabel')} ({activeReminders.length})</span>
         </button>
       </div>
 
@@ -218,14 +218,12 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
           <div className="home-ai-title-wrap">
             <DocIcon size={18} />
             <div>
-              <h2>Fitur Cepat AI</h2>
-              <p className="account-sub">
-                Ketik jadwal dalam bahasa sehari-hari atau buat kerangka catatan instan.
-              </p>
+              <h2>{t(language, 'quickAiTitle')}</h2>
+              <p className="account-sub">{t(language, 'quickAiSub')}</p>
             </div>
           </div>
 
-          <div className="modal-tabs" role="tablist" aria-label="Pilih mode Fitur Cepat AI">
+          <div className="modal-tabs" role="tablist" aria-label={t(language, 'quickAiTitle')}>
             <button
               type="button"
               role="tab"
@@ -236,7 +234,7 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
                 setErrorMsg('');
               }}
             >
-              Pengingat Cepat AI
+              {t(language, 'aiReminderTab')}
             </button>
             <button
               type="button"
@@ -248,7 +246,7 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
                 setErrorMsg('');
               }}
             >
-              Buat Catatan Cepat
+              {t(language, 'aiNoteTab')}
             </button>
           </div>
         </div>
@@ -476,10 +474,10 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
 
       <section className="create-tpl-section" aria-label="Rekomendasi Template Visual">
         <div className="home-feed-section-row">
-          <h2>Rekomendasi Template ({TEMPLATES.length})</h2>
+          <h2>{t(language, 'recommendedTemplates')} ({TEMPLATES.length})</h2>
           <button type="button" className="btn btn-sm" onClick={onOpenAllTemplates}>
             <TemplateIcon size={15} />
-            <span>Lihat Semua {TEMPLATES.length}</span>
+            <span>{t(language, 'viewAllTemplates')} {TEMPLATES.length}</span>
           </button>
         </div>
 
@@ -511,7 +509,7 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
                   className="btn btn-primary btn-sm"
                   onClick={() => onUseTemplate(tpl)}
                 >
-                  Pakai Template
+                  {t(language, 'useTemplate')}
                 </button>
               </div>
             </div>

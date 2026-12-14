@@ -339,7 +339,7 @@ export const FriendsChatView: React.FC<FriendsChatViewProps> = ({
         </p>
       </div>
 
-      <div className="auth-tabs" role="tablist" aria-label="Bagian fitur teman">
+      <div className="auth-tabs" role="tablist" aria-label={t(language, 'friendsTabTitle')}>
         <button
           type="button"
           role="tab"
@@ -348,7 +348,7 @@ export const FriendsChatView: React.FC<FriendsChatViewProps> = ({
           onClick={() => setSubTab('friends')}
         >
           <FriendsIcon size={15} />{' '}
-          <span>Teman{incomingRequests.length > 0 ? ` (${incomingRequests.length})` : ''}</span>
+          <span>{t(language, 'friendsSubFriends')}{incomingRequests.length > 0 ? ` (${incomingRequests.length})` : ''}</span>
         </button>
         <button
           type="button"
@@ -357,7 +357,7 @@ export const FriendsChatView: React.FC<FriendsChatViewProps> = ({
           className="view-tab"
           onClick={() => setSubTab('chat')}
         >
-          <ChatIcon size={15} /> <span>Obrolan &amp; Grup ({rooms.length})</span>
+          <ChatIcon size={15} /> <span>{t(language, 'friendsSubChat')} ({rooms.length})</span>
         </button>
         <button
           type="button"
@@ -366,7 +366,7 @@ export const FriendsChatView: React.FC<FriendsChatViewProps> = ({
           className="view-tab"
           onClick={() => setSubTab('shared')}
         >
-          <DocIcon size={15} /> <span>Catatan Bersama ({sharedSheets.length})</span>
+          <DocIcon size={15} /> <span>{t(language, 'friendsSubShared')} ({sharedSheets.length})</span>
         </button>
       </div>
 

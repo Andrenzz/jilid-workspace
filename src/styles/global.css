@@ -2225,7 +2225,7 @@ html.is-theme-switching * {
 .auth-gate-main {
   flex: 1;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   padding: 24px 16px 40px;
 }
@@ -2233,6 +2233,7 @@ html.is-theme-switching * {
 .auth-gate-card {
   width: 100%;
   max-width: 460px;
+  margin: auto;
   padding: clamp(20px, 3vw, 30px);
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -2242,6 +2243,22 @@ html.is-theme-switching * {
   flex-direction: column;
   gap: 14px;
   animation: jl-rise var(--dur-slow) var(--ease-out) both;
+}
+
+.remember-me-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.remember-me-row input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
 }
 
 .auth-gate-intro h1 {

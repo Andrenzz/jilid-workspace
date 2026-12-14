@@ -25,6 +25,7 @@ import { PublicWebPageView } from './components/PublicWebPageView';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { QuickReminderModal } from './components/QuickReminderModal';
 import { ShareSheetModal } from './components/ShareSheetModal';
+import { SetPasswordPromptModal } from './components/SetPasswordPromptModal';
 import { SheetHeader } from './components/SheetHeader';
 import { LockSetupModal, SheetLockView } from './components/SheetLockView';
 import { SheetViewMode } from './components/SheetViewMode';
@@ -42,7 +43,9 @@ import {
   needsNativeBinaryUpdate,
 } from './lib/nativeUpdater';
 import { decryptSheetPayload, encryptSheetPayload } from './lib/cryptoLock';
+import { getLanguageDir } from './lib/i18n';
 import { installTapFeedback } from './lib/tapFeedback';
+import { sendWelcomeEmail } from './lib/welcomeEmail';
 import {
   cancelDeviceReminderNotification,
   scheduleDeviceReminderNotification,
@@ -72,8 +75,13 @@ import {
 } from './lib/starter';
 import {
   getSupabase,
+  isEphemeralSessionExpired,
   isSupabaseEnabled,
+  markEphemeralSessionActive,
+  saveLoginEmail,
   sbAddSheetComment,
+  sbChangePassword,
+  sbCheckEmailState,
   sbCreateReminder,
   sbDeleteReminder,
   sbDeleteSheetComment,
@@ -97,9 +105,11 @@ import {
   sbResolveSheetComment,
   sbSaveMyProfile,
   sbSaveWaSettings,
+  sbSessionToAuthSession,
   sbSubscribeRealtime,
   sbUpdateReminder,
   sbUpdateSharedSheet,
+  setRememberMe,
 } from './lib/supabaseClient';
 import {
   buildWsUrl,
@@ -224,9 +234,12 @@ export const App: React.FC = () => {
   const [onboardingDone, setOnboardingDone] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [waTargetPhone, setWaTargetPhone] = useState('');
+  const [setPasswordModalOpen, setSetPasswordModalOpen] = useState(false);
 
   const onboardingDoneRef = useRef(onboardingDone);
   onboardingDoneRef.current = onboardingDone;
+  const welcomeEmailSentRef = useRef('');
+  const pwPromptCheckedForRef = useRef('');
 
   const [unlockedPayloads, setUnlockedPayloads] = useState<
     Record<string, { blocks: Block[]; database: Sheet['database'] }>
@@ -290,6 +303,8 @@ export const App: React.FC = () => {
     root.setAttribute('data-text-size', appPrefs.fontSize || 'md');
     root.setAttribute('data-accent', appPrefs.accent || 'terracotta');
     root.setAttribute('data-wallpaper', appPrefs.wallpaperId || 'none');
+    root.lang = appPrefs.language || 'id';
+    root.dir = getLanguageDir(appPrefs.language || 'id');
     if (appPrefs.wallpaperUrl) {
       root.style.setProperty('--custom-wallpaper', `url("${appPrefs.wallpaperUrl}")`);
     } else {
@@ -311,8 +326,6 @@ export const App: React.FC = () => {
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
   }, []);
-
-  useEffect(() => installTapFeedback(), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -367,7 +380,13 @@ export const App: React.FC = () => {
         const resolvedUrl = storedUrl || getDefaultServerUrl();
         let resolvedSession = storedSession;
 
-        if (isSupabaseEnabled()) {
+        if (isEphemeralSessionExpired()) {
+          resolvedSession = null;
+          await setKv('authSession', null);
+          if (isSupabaseEnabled()) {
+            void sbLogout().catch(() => {});
+          }
+        } else if (isSupabaseEnabled()) {
           try {
             const sbSess = await sbGetSession();
             if (sbSess) {
@@ -590,8 +609,6 @@ export const App: React.FC = () => {
   checkAllUpdatesRef.current = checkAllUpdates;
 
   // Periodic + focus/foreground Auto-OTA and Native Update check.
-  useEffect(() => installTapFeedback(), []);
-
   useEffect(() => {
     const timer = window.setInterval(() => {
       checkAllUpdates(true);
@@ -620,30 +637,64 @@ export const App: React.FC = () => {
     };
   }, [checkAllUpdates]);
 
-  // Keep Supabase auth state synchronized across OAuth redirects and token refreshes.
-  useEffect(() => installTapFeedback(), []);
-
+  // Keep Supabase auth state synchronized across OAuth redirects and token refreshes
+  // without awaiting sb.auth.getSession() inside the callback (prevents auth lock deadlock).
   useEffect(() => {
     if (!isSupabaseEnabled()) return;
     const sb = getSupabase();
-    const { data: sub } = sb.auth.onAuthStateChange(async (event, sbSession) => {
+    const { data: sub } = sb.auth.onAuthStateChange((event, sbSession) => {
       if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && sbSession?.user) {
-        const nextSess = await sbGetSession();
+        const nextSess = sbSessionToAuthSession(
+          sbSession as unknown as Parameters<typeof sbSessionToAuthSession>[0]
+        );
         if (nextSess) {
+          const prevUid = sessionRef.current?.user.id || '';
           setSession(nextSess);
-          await setKv('authSession', nextSess);
+          void setKv('authSession', nextSess);
+          if (
+            event === 'SIGNED_IN' &&
+            prevUid !== nextSess.user.id &&
+            welcomeEmailSentRef.current !== nextSess.token
+          ) {
+            welcomeEmailSentRef.current = nextSess.token;
+            void sendWelcomeEmail({
+              email: nextSess.user.email,
+              name: nextSess.user.name,
+              type: 'login',
+            });
+          }
         }
       } else if (event === 'SIGNED_OUT') {
         setSession(null);
-        await setKv('authSession', null);
+        void setKv('authSession', null);
         setSyncStatus('local');
       }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  // Prompt Google-only users once after onboarding/tour to set an email login password.
+  useEffect(() => {
+    if (!session || !isSupabaseEnabled() || onboardingOpen || guidedTourOpen) return;
+    if (session.user.authProvider !== 'google') return;
+    if (pwPromptCheckedForRef.current === session.user.id) return;
+    pwPromptCheckedForRef.current = session.user.id;
+
+    let cancelled = false;
+    (async () => {
+      const dismissed = await getKv<boolean>(`pwPromptDismissed:${session.user.id}`, false);
+      if (cancelled || dismissed) return;
+      const state = await sbCheckEmailState(session.user.email).catch(() => null);
+      if (!cancelled && state && state.hasGoogle && !state.hasPassword) {
+        setSetPasswordModalOpen(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session, onboardingOpen, guidedTourOpen]);
+
   // Client scheduler: runs when offline, in local mode, or in serverless Supabase mode.
-  useEffect(() => installTapFeedback(), []);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -1737,27 +1788,63 @@ export const App: React.FC = () => {
     };
   }, [announce]);
 
-  const handleLogin = async (email: string, password: string) => {
+  const handleLogin = async (email: string, password: string, rememberMe = true) => {
     const url = serverUrlRef.current;
+    setRememberMe(rememberMe);
+    if (!rememberMe) markEphemeralSessionActive();
+    else saveLoginEmail(email);
+
     const auth = isSupabaseEnabled()
       ? await sbLogin(email, password)
       : await loginAccount(url, { email, password });
+    welcomeEmailSentRef.current = auth.token;
+    void sendWelcomeEmail({ email: auth.user.email, name: auth.user.name, type: 'login' });
     await completeSessionLogin(auth, url, `Masuk sebagai ${auth.user.name}.`);
   };
 
-  const handleRegister = async (name: string, email: string, password: string) => {
+  const handleRegister = async (
+    name: string,
+    email: string,
+    password: string,
+    rememberMe = true
+  ) => {
     const url = serverUrlRef.current;
+    setRememberMe(rememberMe);
+    if (!rememberMe) markEphemeralSessionActive();
+    else saveLoginEmail(email);
+
     if (isSupabaseEnabled()) {
       const res = await sbRegister(name, email, password);
       if (res.needsEmailConfirm || !res.session) {
         announce('Pendaftaran dibuat. Cek email konfirmasi Anda lalu masuk.');
         return;
       }
+      welcomeEmailSentRef.current = res.session.token;
+      void sendWelcomeEmail({
+        email: res.session.user.email,
+        name: res.session.user.name,
+        type: 'register',
+      });
       await completeSessionLogin(res.session, url, `Akun ${res.session.user.name} dibuat dan disinkronkan.`);
       return;
     }
     const auth = await registerAccount(url, { name, email, password });
+    welcomeEmailSentRef.current = auth.token;
+    void sendWelcomeEmail({ email: auth.user.email, name: auth.user.name, type: 'register' });
     await completeSessionLogin(auth, url, `Akun ${auth.user.name} dibuat dan disinkronkan.`);
+  };
+
+  const handleSaveEmailPassword = async (newPassword: string) => {
+    if (!session) return;
+    if (isSupabaseEnabled()) {
+      const updated = await sbChangePassword(newPassword);
+      await handleUserUpdated(updated);
+      await setKv(`pwPromptDismissed:${session.user.id}`, true);
+      setSetPasswordModalOpen(false);
+      announce('Kata sandi email tersimpan. Kini Anda bisa masuk lewat Google maupun Email & Sandi.');
+      return;
+    }
+    setSetPasswordModalOpen(false);
   };
 
   const handleGoogleTokenLogin = async (idToken: string) => {
@@ -2061,6 +2148,8 @@ export const App: React.FC = () => {
         <AuthGateView
           serverUrl={serverUrl}
           theme={theme}
+          language={appPrefs.language}
+          onChangeLanguage={(lang) => handleUpdatePrefs({ language: lang })}
           onToggleTheme={handleToggleTheme}
           onLogin={handleLogin}
           onRegister={handleRegister}
@@ -2100,6 +2189,7 @@ export const App: React.FC = () => {
               profileName={localProfileDraft.displayName || session?.user.name || 'Jilid'}
               profileAvatarUrl={localProfileDraft.avatarUrl || session?.user.avatarUrl || ''}
               pendingFriendCount={pendingFriendCount}
+              language={appPrefs.language}
             />
           ) : (
             <div className="zen-exit-bar">
@@ -2123,6 +2213,7 @@ export const App: React.FC = () => {
                 activeSheetId={activeSheetId}
                 showHome={showHome}
                 activeTab={activeTab}
+                language={appPrefs.language}
                 pendingReminderCount={pendingReminderCount}
                 hasAppUpdate={hasAppUpdate}
                 collapsedDesktop={railCollapsedDesktop}
@@ -2145,6 +2236,7 @@ export const App: React.FC = () => {
                   setProfileSubTab('profile');
                   setActiveTab('profile');
                 }}
+                onOpenOnboarding={() => setOnboardingOpen(true)}
                 pendingFriendCount={pendingFriendCount}
                 onExportJson={handleExportJson}
                 onImportFiles={handleImportFiles}
@@ -2324,6 +2416,8 @@ export const App: React.FC = () => {
                     onOpenReminders={() => setReminderModalOpen(true)}
                     onOpenSync={() => setSyncModalOpen(true)}
                     onOpenUpdates={() => setUpdateModalOpen(true)}
+                    onOpenOnboarding={() => setOnboardingOpen(true)}
+                    onOpenSetPassword={() => setSetPasswordModalOpen(true)}
                   />
                 ) : !activeSheet ? (
                   <HomeDashboard
@@ -2374,6 +2468,7 @@ export const App: React.FC = () => {
                       <SheetHeader
                         sheet={activeSheet}
                         allSheets={sheets}
+                        language={appPrefs.language}
                         hasEncryption={Boolean(activeSheet.locked)}
                         isEditing={isEditingSheet}
                         onToggleEdit={() => setIsEditingSheet((v) => !v)}
@@ -2629,6 +2724,22 @@ export const App: React.FC = () => {
             open={updateModalOpen}
             onClose={() => setUpdateModalOpen(false)}
             serverUrl={serverUrl}
+          />
+
+          <SetPasswordPromptModal
+            open={setPasswordModalOpen}
+            userEmail={session?.user.email || ''}
+            isGoogleOnly={session?.user.authProvider === 'google'}
+            language={appPrefs.language}
+            onSavePassword={handleSaveEmailPassword}
+            onSkip={() => {
+              if (session) void setKv(`pwPromptDismissed:${session.user.id}`, true);
+              setSetPasswordModalOpen(false);
+            }}
+            onClose={() => {
+              if (session) void setKv(`pwPromptDismissed:${session.user.id}`, true);
+              setSetPasswordModalOpen(false);
+            }}
           />
 
           <LockSetupModal

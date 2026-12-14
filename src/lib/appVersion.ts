@@ -1,7 +1,7 @@
 import type { AppVersionInfo } from '../types/workspace';
 
-export const CLIENT_APP_VERSION = '2.0.1';
-export const CLIENT_BUILD_NUMBER = 111;
+export const CLIENT_APP_VERSION = '2.0.2';
+export const CLIENT_BUILD_NUMBER = 112;
 
 export function compareSemver(a: string, b: string): number {
   const pa = a.split('.').map((n) => Number(n.replace(/[^\d]/g, '')) || 0);

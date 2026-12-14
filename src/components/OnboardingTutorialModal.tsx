@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { LANGUAGE_OPTIONS, t } from '../lib/i18n';
 import {
   NOTIFICATION_SOUND_OPTIONS,
   playNotificationSound,
@@ -118,7 +119,7 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  useModalFocusTrap(open, dialogRef, onClose, closeBtnRef);
+  useModalFocusTrap(open, dialogRef, () => {}, closeBtnRef);
 
   useEffect(() => {
     if (!open) return;
@@ -220,13 +221,12 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
     }
   };
 
+  const lang = prefs.language;
+
   return (
     <div
       className="modal-backdrop"
       role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <div
         ref={dialogRef}
@@ -237,9 +237,9 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
       >
         <div className="modal-head">
           <div>
-            <h2 id="onboarding-title">Selamat Datang di Jilid</h2>
+            <h2 id="onboarding-title">{t(lang, 'welcomeTitle')}</h2>
             <p className="modal-sub">
-              Langkah {step} dari 4: siapkan profil, bahasa, suara notifikasi, dan panduan ruang kerja.
+              {t(lang, 'stepLabel')} {step} {t(lang, 'ofLabel')} 4: {t(lang, 'welcomeStepSub')}
             </p>
           </div>
           <button
@@ -247,17 +247,17 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
             type="button"
             className="btn btn-ghost btn-icon"
             onClick={onClose}
-            aria-label="Tutup tutorial"
+            aria-label={t(lang, 'skipSetupBtn')}
           >
             <CloseIcon />
           </button>
         </div>
 
         <div className="onboarding-steps" aria-label="Tahapan setup">
-          <span className={`tag-chip ${step === 1 ? 'is-selected' : ''}`}>1. Bahasa &amp; Huruf</span>
-          <span className={`tag-chip ${step === 2 ? 'is-selected' : ''}`}>2. Profil Anda</span>
-          <span className={`tag-chip ${step === 3 ? 'is-selected' : ''}`}>3. Suara &amp; WA</span>
-          <span className={`tag-chip ${step === 4 ? 'is-selected' : ''}`}>4. Teman &amp; Tur</span>
+          <span className={`tag-chip ${step === 1 ? 'is-selected' : ''}`}>{t(lang, 'onboardStep1')}</span>
+          <span className={`tag-chip ${step === 2 ? 'is-selected' : ''}`}>{t(lang, 'onboardStep2')}</span>
+          <span className={`tag-chip ${step === 3 ? 'is-selected' : ''}`}>{t(lang, 'onboardStep3')}</span>
+          <span className={`tag-chip ${step === 4 ? 'is-selected' : ''}`}>{t(lang, 'onboardStep4')}</span>
         </div>
 
         {errorMsg && (
@@ -269,26 +269,27 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
         {step === 1 && (
           <div className="modal-form">
             <div className="account-box">
-              <strong>Pilih Bahasa &amp; Gaya Huruf Nyaman Anda</strong>
-              <span className="account-sub">
-                Semua pengaturan tampilan ini dapat diubah kapan saja lewat tab Profil &amp; Pengaturan.
-              </span>
+              <strong>{t(lang, 'onboardStep1Head')}</strong>
+              <span className="account-sub">{t(lang, 'onboardStep1Desc')}</span>
             </div>
             <div className="tpl-controls" style={{ marginBottom: 0 }}>
               <div className="field-group" style={{ flex: '1 1 180px' }}>
-                <label htmlFor="onboard-lang">Bahasa Aplikasi</label>
+                <label htmlFor="onboard-lang">{t(lang, 'appLanguageLabel')}</label>
                 <select
                   id="onboard-lang"
                   className="field-control"
                   value={prefs.language}
                   onChange={(e) => onUpdatePrefs({ language: e.target.value as AppLanguage })}
                 >
-                  <option value="id">Bahasa Indonesia</option>
-                  <option value="en">English</option>
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="field-group" style={{ flex: '1 1 180px' }}>
-                <label htmlFor="onboard-font">Jenis Huruf</label>
+                <label htmlFor="onboard-font">{t(lang, 'fontFamilyLabel')}</label>
                 <select
                   id="onboard-font"
                   className="field-control"
@@ -304,10 +305,10 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
             </div>
             <div className="onboarding-footer">
               <button type="button" className="btn btn-sm" onClick={() => void onFinish({ loadStarter: true, startTour: false })}>
-                Lewati Setup
+                {t(lang, 'skipSetupBtn')}
               </button>
               <button type="button" className="btn btn-primary" onClick={() => setStep(2)}>
-                Lanjut Isi Profil
+                {t(lang, 'nextToProfileBtn')}
               </button>
             </div>
           </div>
@@ -317,7 +318,7 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
           <form className="modal-form" onSubmit={handleSaveProfileStep}>
             <div className="profile-media-controls">
               <label className="btn btn-sm block-upload-btn">
-                <span>{avatarUrl ? 'Ganti Foto Profil' : 'Unggah Foto Profil'}</span>
+                <span>{avatarUrl ? t(lang, 'changeAvatarBtn') : t(lang, 'uploadAvatarBtn')}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -331,7 +332,7 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
               {avatarUrl && (
                 <img
                   src={avatarUrl}
-                  alt="Pratinjau foto"
+                  alt="Avatar preview"
                   style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover' }}
                 />
               )}
@@ -339,7 +340,7 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
 
             <div className="tpl-controls" style={{ marginBottom: 0 }}>
               <div className="field-group" style={{ flex: '1 1 180px' }}>
-                <label htmlFor="onboard-name">Nama Tampilan</label>
+                <label htmlFor="onboard-name">{t(lang, 'profileDisplayName')}</label>
                 <input
                   id="onboard-name"
                   type="text"
@@ -350,7 +351,7 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
                 />
               </div>
               <div className="field-group" style={{ flex: '1 1 160px' }}>
-                <label htmlFor="onboard-username">Username (@)</label>
+                <label htmlFor="onboard-username">{t(lang, 'profileUsername')}</label>
                 <input
                   id="onboard-username"
                   type="text"
@@ -365,7 +366,7 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
             </div>
 
             <div className="field-group">
-              <label htmlFor="onboard-bio">Biodata Singkat (opsional)</label>
+              <label htmlFor="onboard-bio">{t(lang, 'profileBio')}</label>
               <input
                 id="onboard-bio"
                 type="text"
@@ -378,14 +379,14 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
 
             <div className="onboarding-footer">
               <button type="button" className="btn btn-sm" onClick={() => setStep(1)}>
-                Kembali
+                {t(lang, 'backBtn')}
               </button>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn btn-sm" onClick={() => setStep(3)}>
-                  Lewati Langkah Ini
+                  {t(lang, 'skipStepBtn')}
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={busy}>
-                  {busy ? 'Menyimpan...' : 'Simpan Profil & Lanjut'}
+                  {busy ? t(lang, 'processingLabel') : t(lang, 'saveProfileNextBtn')}
                 </button>
               </div>
             </div>
@@ -395,7 +396,7 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
         {step === 3 && (
           <form className="modal-form" onSubmit={handleSavePhoneAndSound}>
             <div className="field-group">
-              <label htmlFor="onboard-sound">Suara Notifikasi Pengingat</label>
+              <label htmlFor="onboard-sound">{t(lang, 'notifSoundLabel')}</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <select
                   id="onboard-sound"
@@ -419,13 +420,13 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
                   className="btn btn-sm"
                   onClick={() => void playNotificationSound(notifSound)}
                 >
-                  Putar Suara
+                  {t(lang, 'testSoundBtn')}
                 </button>
               </div>
             </div>
 
             <div className="field-group">
-              <label htmlFor="onboard-wa-phone">Nomor WhatsApp Tujuan Pengingat (opsional)</label>
+              <label htmlFor="onboard-wa-phone">{t(lang, 'waPhoneOptionalLabel')}</label>
               <input
                 id="onboard-wa-phone"
                 type="tel"
@@ -438,10 +439,10 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
 
             <div className="onboarding-footer">
               <button type="button" className="btn btn-sm" onClick={() => setStep(2)}>
-                Kembali
+                {t(lang, 'backBtn')}
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Menyimpan...' : 'Simpan & Lanjut'}
+                {busy ? t(lang, 'processingLabel') : t(lang, 'saveContinueBtn')}
               </button>
             </div>
           </form>
@@ -450,11 +451,8 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
         {step === 4 && (
           <div className="modal-form">
             <div className="account-box">
-              <strong>Temukan Teman &amp; Ikuti Tur Interaktif</strong>
-              <span className="account-sub">
-                Anda dapat menambahkan pengguna di bawah atau langsung memulai tur panduan
-                interaktif yang menyoroti setiap tombol penting.
-              </span>
+              <strong>{t(lang, 'onboardStep4Head')}</strong>
+              <span className="account-sub">{t(lang, 'onboardStep4Desc')}</span>
             </div>
 
             {friendSuggestions.length > 0 && (
@@ -473,7 +471,7 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
                         disabled={sent}
                         onClick={() => void handleAddSuggestedFriend(person.userId)}
                       >
-                        {sent ? 'Terkirim' : '+ Tambah Teman'}
+                        {sent ? '✓' : '+'}
                       </button>
                     </li>
                   );
@@ -487,14 +485,14 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
                 className="btn btn-sm"
                 onClick={() => void onFinish({ loadStarter: true, startTour: false })}
               >
-                Lewati Tur (Langsung ke Beranda)
+                {t(lang, 'skipTourGoHomeBtn')}
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={() => void onFinish({ loadStarter: true, startTour: true })}
               >
-                Mulai Tur Panduan
+                {t(lang, 'startTourBtn')}
               </button>
             </div>
           </div>

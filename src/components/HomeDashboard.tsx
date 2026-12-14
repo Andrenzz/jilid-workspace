@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { t } from '../lib/i18n';
+import { getLanguageLocale, t } from '../lib/i18n';
 import { resolveCoverStyle } from '../lib/visualPresets';
 import type { AppLanguage, ReminderItem, Sheet } from '../types/workspace';
 import { BellIcon, PlusIcon, SearchIcon } from './Icons';
@@ -41,11 +41,11 @@ function getSheetExcerpt(sheet: Sheet): string {
 
 function formatRelativeTime(ts: number, lang: AppLanguage): string {
   const diffMin = Math.max(0, Math.round((Date.now() - ts) / 60000));
-  if (diffMin < 1) return lang === 'en' ? 'Just now' : 'Baru saja';
-  if (diffMin < 60) return lang === 'en' ? `${diffMin}m ago` : `${diffMin} menit lalu`;
+  if (diffMin < 1) return t(lang, 'justNow');
+  if (diffMin < 60) return `${diffMin} ${t(lang, 'minutesAgo')}`;
   const diffHr = Math.round(diffMin / 60);
-  if (diffHr < 24) return lang === 'en' ? `${diffHr} jam lalu`.replace(' jam lalu', 'h ago') : `${diffHr} jam lalu`;
-  return new Date(ts).toLocaleDateString(lang === 'en' ? 'en-US' : 'id-ID', {
+  if (diffHr < 24) return `${diffHr} ${t(lang, 'hoursAgo')}`;
+  return new Date(ts).toLocaleDateString(getLanguageLocale(lang), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -60,7 +60,7 @@ function formatReminderCountdown(
   const diffSec = Math.ceil((dueAt - nowMs) / 1000);
   if (diffSec <= 0) {
     return {
-      label: lang === 'en' ? 'Due now!' : 'Jatuh Tempo!',
+      label: t(lang, 'dueNow'),
       sub: '',
       state: 'due',
     };
@@ -69,7 +69,7 @@ function formatReminderCountdown(
     const ss = String(diffSec).padStart(2, '0');
     return {
       label: `00:${ss}`,
-      sub: lang === 'en' ? `${diffSec}s left` : `${diffSec} detik lagi`,
+      sub: `${diffSec} ${t(lang, 'secondsLeft')}`,
       state: 'urgent',
     };
   }
@@ -78,7 +78,7 @@ function formatReminderCountdown(
     const ss = String(diffSec % 60).padStart(2, '0');
     return {
       label: `${mm}:${ss}`,
-      sub: lang === 'en' ? 'Coming up soon' : 'Sebentar lagi',
+      sub: t(lang, 'comingSoon'),
       state: 'soon',
     };
   }
@@ -88,12 +88,12 @@ function formatReminderCountdown(
     const ss = String(diffSec % 60).padStart(2, '0');
     return {
       label: `${hh}:${mm}:${ss}`,
-      sub: lang === 'en' ? 'Today' : 'Hari ini',
+      sub: t(lang, 'todayLabel'),
       state: 'today',
     };
   }
   const days = Math.floor(diffSec / 86400);
-  const dateTimeStr = new Date(dueAt).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID', {
+  const dateTimeStr = new Date(dueAt).toLocaleString(getLanguageLocale(lang), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -101,7 +101,7 @@ function formatReminderCountdown(
   });
   return {
     label: dateTimeStr,
-    sub: lang === 'en' ? `In ${days}d` : `${days} hari lagi`,
+    sub: `${days} ${t(lang, 'daysLeft')}`,
     state: 'later',
   };
 }
@@ -259,15 +259,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       </div>
 
       {activeReminders.length > 0 && (
-        <section className="home-live-reminders" aria-label="Pengingat aktif di beranda">
+        <section className="home-live-reminders" aria-label={t(language, 'activeRemindersTitle')}>
           <div className="home-live-rem-head">
             <div className="home-live-rem-title">
               <BellIcon size={16} />
-              <h2>Pengingat Aktif ({activeReminders.length})</h2>
+              <h2>{t(language, 'activeRemindersTitle')} ({activeReminders.length})</h2>
             </div>
             {onOpenReminders && (
               <button type="button" className="btn btn-sm" onClick={onOpenReminders}>
-                Kelola / Pasang
+                {t(language, 'manageAddReminder')}
               </button>
             )}
           </div>
@@ -275,7 +275,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             {activeReminders.slice(0, 4).map((rem) => {
               const cd = formatReminderCountdown(rem.dueAt, nowMs, language);
               const clockTime = new Date(rem.dueAt).toLocaleTimeString(
-                language === 'en' ? 'en-US' : 'id-ID',
+                getLanguageLocale(language),
                 { hour: '2-digit', minute: '2-digit' }
               );
               return (
@@ -283,8 +283,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   <div className="home-rem-live-info">
                     <strong>{rem.title}</strong>
                     <div className="home-rem-live-meta">
-                      <span>Pukul {clockTime}</span>
-                      {rem.sendWhatsapp && <span className="home-rem-wa-pill">Bot WA</span>}
+                      <span>{t(language, 'atTime')} {clockTime}</span>
+                      {rem.sendWhatsapp && <span className="home-rem-wa-pill">{t(language, 'waBotLabel')}</span>}
                       {cd.sub && <span>{cd.sub}</span>}
                     </div>
                   </div>
@@ -297,7 +297,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           className="btn btn-sm"
                           onClick={() => onSnoozeReminder(rem.id)}
                         >
-                          Tunda 10m
+                          {t(language, 'snooze10m')}
                         </button>
                       )}
                       {onCompleteReminder && (
@@ -306,7 +306,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                           className="btn btn-sm btn-primary"
                           onClick={() => onCompleteReminder(rem.id)}
                         >
-                          Selesai
+                          {t(language, 'markDone')}
                         </button>
                       )}
                     </div>
@@ -334,7 +334,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               {t(language, 'createFirstNote')}
             </button>
             <button type="button" className="btn" onClick={onLoadStarter}>
-              Muat Panduan Singkat
+              {t(language, 'loadStarterGuide')}
             </button>
           </div>
         </div>
@@ -344,7 +344,11 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             const coverStyle = sheet.coverUrl
               ? resolveCoverStyle(sheet.coverUrl)
               : resolveCoverStyle('grad:terracotta');
-            const badgeText = sheet.tags[0] ? `#${sheet.tags[0]}` : sheet.kind === 'database' ? 'Basis Data' : 'Catatan';
+            const badgeText = sheet.tags[0]
+              ? `#${sheet.tags[0]}`
+              : sheet.kind === 'database'
+              ? t(language, 'databaseLabel')
+              : t(language, 'noteLabel');
             return (
               <button
                 key={sheet.id}
@@ -354,9 +358,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               >
                 <div className="home-note-cover" style={coverStyle}>
                   <div className="home-note-cover-pills">
-                    {sheet.pinned && <span className="home-cover-pill">📌 Disematkan</span>}
-                    {sheet.sharedRole && <span className="home-cover-pill">Bersama</span>}
-                    {sheet.isPublic && <span className="home-cover-pill">Publik</span>}
+                    {sheet.pinned && <span className="home-cover-pill">📌 {t(language, 'filterPinned')}</span>}
+                    {sheet.sharedRole && <span className="home-cover-pill">{t(language, 'sharedBadge')}</span>}
+                    {sheet.isPublic && <span className="home-cover-pill">{t(language, 'publicBadge')}</span>}
                     <span className="home-cover-pill">{badgeText}</span>
                   </div>
                   <span className="home-note-icon-badge">
@@ -369,7 +373,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   <p>{getSheetExcerpt(sheet)}</p>
                   <div className="home-note-foot">
                     <span>{formatRelativeTime(sheet.updatedAt, language)}</span>
-                    <span>{sheet.blocks.length} blok</span>
+                    <span>{sheet.blocks.length} {t(language, 'blocksCount')}</span>
                   </div>
                 </div>
               </button>

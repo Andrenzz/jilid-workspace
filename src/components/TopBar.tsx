@@ -1,6 +1,7 @@
 import React from 'react';
+import { t } from '../lib/i18n';
 import { TEMPLATES } from '../lib/templates';
-import type { SyncStatus, ThemeMode } from '../types/workspace';
+import type { AppLanguage, SyncStatus, ThemeMode } from '../types/workspace';
 import {
   BellIcon,
   InspectorIcon,
@@ -35,20 +36,21 @@ interface TopBarProps {
   profileName?: string;
   profileAvatarUrl?: string;
   pendingFriendCount?: number;
+  language?: AppLanguage;
 }
 
-function getSyncLabel(status: SyncStatus, pendingCount: number): string {
+function getSyncLabel(status: SyncStatus, pendingCount: number, lang: AppLanguage): string {
   switch (status) {
     case 'syncing':
-      return 'Menyinkronkan...';
+      return t(lang, 'syncSyncing');
     case 'synced':
-      return 'Tersinkron';
+      return t(lang, 'syncSynced');
     case 'offline_pending':
-      return pendingCount > 0 ? `Tertunda (${pendingCount})` : 'Offline';
+      return pendingCount > 0 ? `${t(lang, 'syncPending')} (${pendingCount})` : t(lang, 'syncOffline');
     case 'error':
-      return 'Sinkron gagal';
+      return t(lang, 'syncError');
     default:
-      return 'Lokal';
+      return t(lang, 'syncLocal');
   }
 }
 
@@ -73,8 +75,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   profileName,
   profileAvatarUrl,
   pendingFriendCount = 0,
+  language = 'id',
 }) => {
   const initial = (profileName || 'J').trim().charAt(0).toUpperCase() || 'J';
+  const syncLabel = getSyncLabel(syncStatus, pendingCount, language);
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -106,40 +110,40 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           className="btn btn-sm topbar-hide-mobile"
           onClick={onOpenSearch}
-          aria-label="Cari catatan dan basis data (Ctrl+K)"
+          aria-label={t(language, 'searchShort')}
         >
           <SearchIcon size={16} />
-          <span>Cari... (Ctrl+K)</span>
+          <span>{t(language, 'searchShort')}</span>
         </button>
 
         <button
           type="button"
           className="btn btn-sm topbar-hide-mobile"
           onClick={onOpenTemplates}
-          aria-label={`Buka galeri ${TEMPLATES.length} template`}
+          aria-label={`${t(language, 'templatesShort')} (${TEMPLATES.length})`}
         >
           <TemplateIcon size={15} />
-          <span>Template ({TEMPLATES.length})</span>
+          <span>{t(language, 'templatesShort')} ({TEMPLATES.length})</span>
         </button>
 
         <button
           type="button"
           className="btn btn-sm topbar-hide-mobile"
           onClick={onOpenReminders}
-          aria-label="Buka tugas dan pengingat WhatsApp"
+          aria-label={t(language, 'remindersLabel')}
         >
           <BellIcon size={15} />
-          <span>Pengingat{pendingReminderCount > 0 ? ` (${pendingReminderCount})` : ''}</span>
+          <span>{t(language, 'remindersLabel')}{pendingReminderCount > 0 ? ` (${pendingReminderCount})` : ''}</span>
         </button>
 
         <button
           type="button"
           className="btn btn-sm topbar-hide-mobile"
           onClick={onOpenFocus}
-          aria-label="Buka timer fokus"
+          aria-label={t(language, 'focusLabel')}
         >
           <TimerIcon size={15} />
-          <span>Fokus</span>
+          <span>{t(language, 'focusLabel')}</span>
         </button>
       </div>
 
@@ -148,20 +152,20 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           className="sync-pill"
           onClick={onOpenSync}
-          aria-label={`Status sinkronisasi: ${getSyncLabel(syncStatus, pendingCount)}`}
-          title={getSyncLabel(syncStatus, pendingCount)}
+          aria-label={syncLabel}
+          title={syncLabel}
         >
           <span className={`sync-dot sync-dot--${syncStatus}`} aria-hidden="true" />
           <SyncIcon size={15} />
-          <span className="sync-pill-label">{getSyncLabel(syncStatus, pendingCount)}</span>
+          <span className="sync-pill-label">{syncLabel}</span>
         </button>
 
         <button
           type="button"
           className="btn btn-ghost btn-icon topbar-mobile-bell"
           onClick={onOpenReminders}
-          aria-label="Pengingat dan Bot WhatsApp"
-          title="Pengingat & Bot WA"
+          aria-label={t(language, 'remindersLabel')}
+          title={t(language, 'remindersLabel')}
         >
           <BellIcon size={18} />
           {pendingReminderCount > 0 && (
@@ -176,8 +180,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="btn btn-ghost btn-icon topbar-hide-mobile"
           onClick={onToggleInspector}
           aria-pressed={inspectorOpen}
-          aria-label={inspectorOpen ? 'Tutup panel informasi' : 'Buka panel informasi'}
-          title={inspectorOpen ? 'Tutup panel informasi' : 'Buka panel informasi'}
+          aria-label="Info"
+          title="Info"
         >
           <InspectorIcon />
         </button>
@@ -187,8 +191,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             className="btn btn-ghost btn-icon topbar-hide-mobile"
             onClick={onOpenSettings}
-            aria-label="Pengaturan tampilan dan suara"
-            title="Pengaturan"
+            aria-label={t(language, 'settingsLabel')}
+            title={t(language, 'settingsLabel')}
           >
             <SettingsIcon size={17} />
           </button>
@@ -198,8 +202,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           className="topbar-avatar-btn"
           onClick={onOpenProfile}
-          aria-label="Buka profil, teman, dan pengaturan suara"
-          title="Profil, Teman & Suara"
+          aria-label={t(language, 'profileTabTitle')}
+          title={t(language, 'profileTabTitle')}
         >
           {profileAvatarUrl ? (
             <img src={profileAvatarUrl} alt={profileName || 'Profil'} className="topbar-avatar-img" />
@@ -214,8 +218,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="btn btn-ghost btn-icon topbar-hide-mobile"
           onClick={onToggleTheme}
           aria-pressed={theme === 'dark'}
-          aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-          title={theme === 'dark' ? 'Mode terang' : 'Mode gelap'}
+          aria-label={theme === 'dark' ? t(language, 'themeLight') : t(language, 'themeDark')}
+          title={theme === 'dark' ? t(language, 'themeLight') : t(language, 'themeDark')}
         >
           <SunMoonIcon dark={theme === 'dark'} />
         </button>

@@ -2,78 +2,39 @@ import React, { useEffect, useState } from 'react';
 import { t } from '../lib/i18n';
 import type { AppLanguage } from '../types/workspace';
 
-export interface GuidedTourStep {
+interface GuidedTourStepDef {
   selector: string;
-  title: string;
-  description: string;
+  titleKey: 'tourStep1Title' | 'tourStep2Title' | 'tourStep3Title' | 'tourStep4Title' | 'tourStep5Title';
+  descKey: 'tourStep1Desc' | 'tourStep2Desc' | 'tourStep3Desc' | 'tourStep4Desc' | 'tourStep5Desc';
 }
 
-const TOUR_STEPS: Record<AppLanguage, GuidedTourStep[]> = {
-  id: [
-    {
-      selector: '[data-tour="nav-home"]',
-      title: '1. Beranda Catatan Visual',
-      description:
-        'Semua catatan Anda tampil di sini lengkap dengan sampul foto, ikon, label, dan pencarian cepat.',
-    },
-    {
-      selector: '[data-tour="nav-create"]',
-      title: '2. Tombol Tambah & AI Cepat',
-      description:
-        'Ketuk tombol tengah ini untuk membuat catatan baru, pakai Fitur Cepat AI, atau pilih 115 template.',
-    },
-    {
-      selector: '[data-tour="nav-friends"]',
-      title: '3. Teman, Obrolan & Catatan Bersama',
-      description:
-        'Tambah teman, buat grup chat, lihat catatan publik teman, dan kerjakan catatan bersama secara langsung.',
-    },
-    {
-      selector: '[data-tour="nav-profile"]',
-      title: '4. Profil, Wallpaper, Font & Suara',
-      description:
-        'Atur foto profil, banner, wallpaper latar, jenis huruf, bahasa aplikasi, dan pilihan suara notifikasi.',
-    },
-    {
-      selector: '[data-tour="sidebar-toggle"]',
-      title: '5. Toggle Indeks Kiri',
-      description:
-        'Gunakan ikon kecil di kiri atas ini kapan saja untuk membuka atau menutup daftar binder catatan.',
-    },
-  ],
-  en: [
-    {
-      selector: '[data-tour="nav-home"]',
-      title: '1. Visual Notes Home',
-      description:
-        'All your notes appear here with cover art, icons, tags, and instant search.',
-    },
-    {
-      selector: '[data-tour="nav-create"]',
-      title: '2. Create Button & Quick AI',
-      description:
-        'Tap the center button to start a note, schedule reminders via Quick AI, or pick 115 templates.',
-    },
-    {
-      selector: '[data-tour="nav-friends"]',
-      title: '3. Friends, Chat & Shared Notes',
-      description:
-        'Add friends, chat in 1-on-1 or groups, view public notes, and collaborate together.',
-    },
-    {
-      selector: '[data-tour="nav-profile"]',
-      title: '4. Profile, Wallpaper, Fonts & Sound',
-      description:
-        'Customize your profile card, workspace wallpaper, fonts, language, and notification sounds.',
-    },
-    {
-      selector: '[data-tour="sidebar-toggle"]',
-      title: '5. Left Index Toggle',
-      description:
-        'Tap this compact toggle anytime to open or hide the binder sidebar drawer.',
-    },
-  ],
-};
+const TOUR_STEPS: GuidedTourStepDef[] = [
+  {
+    selector: '[data-tour="nav-home"]',
+    titleKey: 'tourStep1Title',
+    descKey: 'tourStep1Desc',
+  },
+  {
+    selector: '[data-tour="nav-create"]',
+    titleKey: 'tourStep2Title',
+    descKey: 'tourStep2Desc',
+  },
+  {
+    selector: '[data-tour="nav-friends"]',
+    titleKey: 'tourStep3Title',
+    descKey: 'tourStep3Desc',
+  },
+  {
+    selector: '[data-tour="nav-profile"]',
+    titleKey: 'tourStep4Title',
+    descKey: 'tourStep4Desc',
+  },
+  {
+    selector: '[data-tour="sidebar-toggle"]',
+    titleKey: 'tourStep5Title',
+    descKey: 'tourStep5Desc',
+  },
+];
 
 interface GuidedTourOverlayProps {
   open: boolean;
@@ -91,8 +52,10 @@ export const GuidedTourOverlay: React.FC<GuidedTourOverlayProps> = ({
   const [stepIdx, setStepIdx] = useState(0);
   const [rect, setRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
 
-  const steps = TOUR_STEPS[language] || TOUR_STEPS.id;
+  const steps = TOUR_STEPS;
   const activeStep = steps[stepIdx] || steps[0];
+  const stepTitle = t(language, activeStep.titleKey);
+  const stepDesc = t(language, activeStep.descKey);
 
   useEffect(() => {
     if (!open) {
@@ -195,7 +158,7 @@ export const GuidedTourOverlay: React.FC<GuidedTourOverlayProps> = ({
             width: rect.width,
             height: rect.height,
           }}
-          aria-label={`Ketuk untuk lanjut: ${activeStep.title}`}
+          aria-label={stepTitle}
           onClick={advance}
         />
       )}
@@ -203,20 +166,20 @@ export const GuidedTourOverlay: React.FC<GuidedTourOverlayProps> = ({
       <div key={stepIdx} className="tour-tooltip-card" style={tooltipStyle}>
         <div className="tour-tooltip-meta">
           <span>
-            Langkah {stepIdx + 1} / {steps.length}
+            {stepIdx + 1} / {steps.length}
           </span>
           <button
             type="button"
             className="tour-close-x"
             onClick={onSkip}
-            aria-label="Tutup tur"
-            title="Tutup tur"
+            aria-label={t(language, 'skipTour')}
+            title={t(language, 'skipTour')}
           >
             &times;
           </button>
         </div>
-        <h3>{activeStep.title}</h3>
-        <p>{activeStep.description}</p>
+        <h3>{stepTitle}</h3>
+        <p>{stepDesc}</p>
         <div className="tour-tooltip-actions">
           <button type="button" className="btn btn-sm" onClick={onSkip}>
             {t(language, 'skipTour')}

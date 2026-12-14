@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "2.0.1",
-  "buildNumber": 111,
+  "version": "2.0.2",
+  "buildNumber": 112,
   "nativeApkBuild": 110,
   "releaseDate": "2026-12-14",
-  "changelog": "Jilid 2.0.1: Perbaikan sorotan Tur Panduan interaktif, bilah atas ponsel lebih lega dengan ikon lonceng, hitungan detik mundur pengingat aktif di Beranda, serta efek sentuhan riak dan transisi tab mulus.",
+  "changelog": "Jilid 2.0.2: Perbaikan anti-macet login email, fitur Ingat Saya, prompt buat kata sandi setelah login Google, email sambutan daftar & masuk, Setup Awal anti tertutup klik luar, serta dukungan penuh 7 bahasa (ID, EN, ES, ZH, JA, KO, AR).",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

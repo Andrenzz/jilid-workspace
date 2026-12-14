@@ -248,7 +248,7 @@ export interface AppVersionInfo {
 
 export type ThemeMode = 'light' | 'dark';
 
-export type AppLanguage = 'id' | 'en';
+export type AppLanguage = 'id' | 'en' | 'es' | 'zh' | 'ja' | 'ko' | 'ar';
 export type AppFontId = 'editorial' | 'sans' | 'classic' | 'mono';
 export type AppFontSize = 'sm' | 'md' | 'lg';
 export type AppAccentId = 'terracotta' | 'forest' | 'ocean' | 'plum' | 'ink';

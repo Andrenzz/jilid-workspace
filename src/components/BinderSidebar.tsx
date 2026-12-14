@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
+import { t } from '../lib/i18n';
 import { TEMPLATES } from '../lib/templates';
-import type { Sheet } from '../types/workspace';
+import type { AppLanguage, Sheet } from '../types/workspace';
 import {
   BellIcon,
   CaptureIcon,
@@ -25,6 +26,7 @@ interface BinderSidebarProps {
   activeSheetId: string | null;
   showHome: boolean;
   activeTab?: 'home' | 'doc' | 'create' | 'friends' | 'profile';
+  language?: AppLanguage;
   pendingReminderCount: number;
   hasAppUpdate: boolean;
   collapsedDesktop: boolean;
@@ -44,6 +46,7 @@ interface BinderSidebarProps {
   onOpenFocus: () => void;
   onOpenUpdates: () => void;
   onOpenProfile: () => void;
+  onOpenOnboarding?: () => void;
   pendingFriendCount?: number;
   onExportJson: () => void;
   onImportFiles: (files: FileList | null) => void;
@@ -54,6 +57,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
   activeSheetId,
   showHome,
   activeTab = showHome ? 'home' : 'doc',
+  language = 'id',
   pendingReminderCount,
   hasAppUpdate,
   collapsedDesktop,
@@ -73,6 +77,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
   onOpenFocus,
   onOpenUpdates,
   onOpenProfile,
+  onOpenOnboarding,
   pendingFriendCount = 0,
   onExportJson,
   onImportFiles,
@@ -234,7 +239,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
             }}
           >
             <PlusIcon size={15} />
-            <span>Lembar</span>
+            <span>{t(language, 'newNoteBtn')}</span>
           </button>
           <button
             type="button"
@@ -245,7 +250,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
             }}
           >
             <TableIcon size={15} />
-            <span>Tabel</span>
+            <span>{t(language, 'newTableBtn')}</span>
           </button>
           <button
             ref={closeBtnRef}
@@ -260,7 +265,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
 
         <nav className="binder-scroll" aria-label="Navigasi binder">
           <div className="binder-section">
-            <p className="binder-label">Alat Studio</p>
+            <p className="binder-label">{t(language, 'studioTools')}</p>
             <ul className="binder-list">
               <li>
                 <button
@@ -273,7 +278,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                   }}
                 >
                   <HomeIcon />
-                  <span className="binder-item-title">Beranda</span>
+                  <span className="binder-item-title">{t(language, 'sidebarHome')}</span>
                 </button>
               </li>
               {onOpenCreateTab && (
@@ -288,7 +293,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                     }}
                   >
                     <PlusIcon />
-                    <span className="binder-item-title">Tambah &amp; Fitur Cepat AI</span>
+                    <span className="binder-item-title">{t(language, 'sidebarCreateAi')}</span>
                   </button>
                 </li>
               )}
@@ -305,7 +310,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                   >
                     <FriendsIcon />
                     <span className="binder-item-title">
-                      Teman, Grup &amp; Bersama
+                      {t(language, 'sidebarFriendsShared')}
                       {pendingFriendCount > 0 ? ` (${pendingFriendCount})` : ''}
                     </span>
                   </button>
@@ -322,7 +327,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                   }}
                 >
                   <UserProfileIcon />
-                  <span className="binder-item-title">Profil, Tampilan &amp; Suara</span>
+                  <span className="binder-item-title">{t(language, 'sidebarProfileSettings')}</span>
                 </button>
               </li>
               <li>
@@ -335,7 +340,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                   }}
                 >
                   <TemplateIcon />
-                  <span className="binder-item-title">Galeri Template ({TEMPLATES.length})</span>
+                  <span className="binder-item-title">{t(language, 'sidebarTemplateGallery')} ({TEMPLATES.length})</span>
                 </button>
               </li>
               <li>
@@ -348,7 +353,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                   }}
                 >
                   <CaptureIcon />
-                  <span className="binder-item-title">Tangkap Cepat</span>
+                  <span className="binder-item-title">{t(language, 'sidebarQuickCapture')}</span>
                 </button>
               </li>
               <li>
@@ -362,7 +367,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                 >
                   <BellIcon />
                   <span className="binder-item-title">
-                    Tugas & Pengingat WA{pendingReminderCount > 0 ? ` (${pendingReminderCount})` : ''}
+                    {t(language, 'sidebarRemindersWa')}{pendingReminderCount > 0 ? ` (${pendingReminderCount})` : ''}
                   </span>
                 </button>
               </li>
@@ -376,7 +381,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                   }}
                 >
                   <GraphIcon />
-                  <span className="binder-item-title">Peta Tautan</span>
+                  <span className="binder-item-title">{t(language, 'sidebarGraph')}</span>
                 </button>
               </li>
               <li>
@@ -389,7 +394,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                   }}
                 >
                   <CardsIcon />
-                  <span className="binder-item-title">Kartu Hafalan</span>
+                  <span className="binder-item-title">{t(language, 'sidebarFlashcards')}</span>
                 </button>
               </li>
               <li>
@@ -402,9 +407,24 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                   }}
                 >
                   <TimerIcon />
-                  <span className="binder-item-title">Timer Fokus</span>
+                  <span className="binder-item-title">{t(language, 'sidebarFocus')}</span>
                 </button>
               </li>
+              {onOpenOnboarding && (
+                <li>
+                  <button
+                    type="button"
+                    className="binder-item-btn"
+                    onClick={() => {
+                      onOpenOnboarding();
+                      onCloseDrawerMobile();
+                    }}
+                  >
+                    <HomeIcon />
+                    <span className="binder-item-title">{t(language, 'sidebarWelcomeSetup')}</span>
+                  </button>
+                </li>
+              )}
               <li>
                 <button
                   type="button"
@@ -416,7 +436,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                 >
                   <UpdateIcon />
                   <span className="binder-item-title">
-                    Pembaruan Aplikasi{hasAppUpdate ? ' (Baru)' : ''}
+                    {t(language, 'sidebarUpdates')}{hasAppUpdate ? ` ${t(language, 'sidebarUpdatesNew')}` : ''}
                   </span>
                 </button>
               </li>
@@ -425,7 +445,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
 
           {pinnedSheets.length > 0 && (
             <div className="binder-section">
-              <p className="binder-label">Disematkan</p>
+              <p className="binder-label">{t(language, 'pinnedSection')}</p>
               <ul className="binder-list">
                 {pinnedSheets.map((sheet) => {
                   const isActive = sheet.id === activeSheetId;
@@ -459,7 +479,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
           )}
 
           <div className="binder-section">
-            <p className="binder-label">Daftar Lembar</p>
+            <p className="binder-label">{t(language, 'notesSection')}</p>
             {docSheets.length === 0 ? (
               <p style={{ padding: '0 8px', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
                 Belum ada lembar naskah.
@@ -470,7 +490,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
           </div>
 
           <div className="binder-section">
-            <p className="binder-label">Basis Data</p>
+            <p className="binder-label">{t(language, 'databasesSection')}</p>
             {dbSheets.length === 0 ? (
               <p style={{ padding: '0 8px', fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
                 Belum ada basis data.
@@ -510,7 +530,7 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
 
           {trashSheets.length > 0 && (
             <div className="binder-section">
-              <p className="binder-label">Tempat Sampah ({trashSheets.length})</p>
+              <p className="binder-label">{t(language, 'trashSection')} ({trashSheets.length})</p>
               <ul className="binder-list">
                 {trashSheets.map((sheet) => {
                   const isActive = sheet.id === activeSheetId;
@@ -539,14 +559,14 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
         <div className="binder-footer">
           <div className="binder-footer-row">
             <button type="button" className="btn btn-sm" onClick={onExportJson}>
-              Ekspor JSON
+              {t(language, 'backupJson')}
             </button>
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => fileInputRef.current?.click()}
             >
-              Impor
+              {t(language, 'importFiles')}
             </button>
             <input
               ref={fileInputRef}

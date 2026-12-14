@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getLanguageLocale, t } from '../lib/i18n';
 import {
   COVER_PRESETS,
   ICON_GROUPS,
   PAGE_BG_PRESETS,
   resolveCoverStyle,
 } from '../lib/visualPresets';
-import type { PageBackgroundId, Sheet, SheetView } from '../types/workspace';
+import type { AppLanguage, PageBackgroundId, Sheet, SheetView } from '../types/workspace';
 
 interface SheetHeaderProps {
   sheet: Sheet;
   allSheets: Sheet[];
+  language?: AppLanguage;
   hasEncryption: boolean;
   isEditing: boolean;
   onToggleEdit: () => void;
@@ -65,6 +67,7 @@ async function compressCoverFile(file: File): Promise<string> {
 export const SheetHeader: React.FC<SheetHeaderProps> = ({
   sheet,
   allSheets,
+  language = 'id',
   hasEncryption,
   isEditing,
   onToggleEdit,
@@ -132,13 +135,6 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
     .join(' ')
     .split(/\s+/)
     .filter(Boolean).length;
-
-  const formattedUpdated = new Date(sheet.updatedAt).toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 
   const handleAddTag = (e: React.FormEvent) => {
     e.preventDefault();
@@ -400,19 +396,30 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
 
       <div className="sheet-meta-bar">
         <div className="sheet-meta-facts">
-          <span>{sheet.kind === 'database' ? 'Basis Data' : 'Lembar Naskah'}</span>
+          <span>
+            {sheet.kind === 'database' ? t(language, 'dbSheetLabel') : t(language, 'docSheetLabel')}
+          </span>
           {sheet.isPublic && !hasEncryption && (
             <span className="sheet-public-pill">
-              {sheet.publicSlug ? 'Web Publik' : 'Publik'}
+              {t(language, 'publicBadge')}
             </span>
           )}
           {(Boolean(sheet.sharedRole) || collaboratorCount > 0) && (
             <span className="sheet-shared-pill">
-              {sheet.sharedOwnerName ? `Bersama · ${sheet.sharedOwnerName}` : `Bersama (${collaboratorCount})`}
+              {sheet.sharedOwnerName
+                ? `${t(language, 'sharedBadge')} · ${sheet.sharedOwnerName}`
+                : `${t(language, 'sharedBadge')} (${collaboratorCount})`}
             </span>
           )}
-          <span>{wordCount} kata</span>
-          <span>Diubah {formattedUpdated}</span>
+          <span>{wordCount} {t(language, 'wordsLabel')}</span>
+          <span>
+            {new Date(sheet.updatedAt).toLocaleString(getLanguageLocale(language), {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </span>
         </div>
 
         <div className="sheet-actions">
@@ -421,7 +428,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
             className={`btn btn-sm ${isEditing ? '' : 'btn-primary'}`}
             onClick={onToggleEdit}
           >
-            {isEditing ? 'Selesai Edit (Mode Baca)' : 'Edit Lembar'}
+            {isEditing ? t(language, 'doneEditBtn') : t(language, 'editSheetBtn')}
           </button>
 
           <div className="sheet-more-wrap" ref={moreRef}>
@@ -432,7 +439,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
               aria-haspopup="menu"
               onClick={() => setMoreOpen((v) => !v)}
             >
-              Lainnya ▾
+              {t(language, 'moreBtn')} ▾
             </button>
             {moreOpen && (
               <div className="sheet-more-menu" role="menu">
@@ -445,7 +452,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                     setMoreOpen(false);
                   }}
                 >
-                  {sheet.pinned ? 'Lepas Sematan' : 'Sematkan Lembar'}
+                  {sheet.pinned ? t(language, 'unpinSheet') : t(language, 'pinSheet')}
                 </button>
                 <button
                   type="button"
@@ -458,10 +465,10 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                   }}
                 >
                   {hasEncryption
-                    ? 'Catatan Terkunci (Tidak Bisa Publik)'
+                    ? 'Locked (Private)'
                     : sheet.isPublic
-                    ? 'Ubah ke Catatan Privat'
-                    : 'Jadikan Catatan Publik'}
+                    ? t(language, 'filterPinned').replace(/.*/, 'Private')
+                    : t(language, 'publicBadge')}
                 </button>
                 {hasEncryption && (
                   <button
@@ -473,7 +480,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                       setMoreOpen(false);
                     }}
                   >
-                    Tutup Kunci Sekarang
+                    {t(language, 'manageLock')}
                   </button>
                 )}
                 <button
@@ -485,7 +492,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                     setMoreOpen(false);
                   }}
                 >
-                  {hasEncryption ? 'Atur Sandi Kunci' : 'Kunci Lembar (AES-256)'}
+                  {hasEncryption ? t(language, 'manageLock') : t(language, 'lockSheet')}
                 </button>
                 {onOpenShareModal && (
                   <button
@@ -498,7 +505,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                       setMoreOpen(false);
                     }}
                   >
-                    Bagikan, Kolaborasi &amp; Web
+                    {t(language, 'shareCollabWeb')}
                   </button>
                 )}
                 {onOpenVersionHistory && (
@@ -511,7 +518,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                       setMoreOpen(false);
                     }}
                   >
-                    Riwayat Versi ({sheet.snapshots?.length || 0})
+                    {t(language, 'versionHistory')} ({sheet.snapshots?.length || 0})
                   </button>
                 )}
                 <button
@@ -523,7 +530,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                     setMoreOpen(false);
                   }}
                 >
-                  Duplikat Lembar
+                  {t(language, 'duplicateSheet')}
                 </button>
                 <button
                   type="button"
@@ -534,7 +541,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                     setMoreOpen(false);
                   }}
                 >
-                  Ekspor ke Markdown (.md)
+                  {t(language, 'exportMd')}
                 </button>
                 {sheet.deletedAt === null && (
                   <button
@@ -546,7 +553,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                       setMoreOpen(false);
                     }}
                   >
-                    Pindahkan ke Sampah
+                    {t(language, 'moveToTrash')}
                   </button>
                 )}
               </div>
