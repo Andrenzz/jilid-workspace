@@ -7,6 +7,7 @@ import {
   JilidMark,
   MenuIcon,
   SearchIcon,
+  SettingsIcon,
   SunMoonIcon,
   SyncIcon,
   TemplateIcon,
@@ -30,6 +31,7 @@ interface TopBarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   onOpenProfile: () => void;
+  onOpenSettings?: () => void;
   profileName?: string;
   profileAvatarUrl?: string;
   pendingFriendCount?: number;
@@ -67,6 +69,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   theme,
   onToggleTheme,
   onOpenProfile,
+  onOpenSettings,
   profileName,
   profileAvatarUrl,
   pendingFriendCount = 0,
@@ -77,7 +80,8 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="topbar-left">
         <button
           type="button"
-          className="btn btn-ghost btn-icon"
+          data-tour="sidebar-toggle"
+          className="btn btn-ghost btn-icon topbar-index-toggle"
           onClick={onToggleRail}
           aria-expanded={railOpen}
           aria-controls="binder-sidebar"
@@ -161,6 +165,18 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           <InspectorIcon />
         </button>
+
+        {onOpenSettings && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon topbar-hide-mobile"
+            onClick={onOpenSettings}
+            aria-label="Pengaturan tampilan dan suara"
+            title="Pengaturan"
+          >
+            <SettingsIcon size={17} />
+          </button>
+        )}
 
         <button
           type="button"

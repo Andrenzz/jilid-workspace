@@ -1,8 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { isSupabaseEnabled, sbGetWaSettings, sbSaveWaSettings } from '../lib/supabaseClient';
+import {
+  NOTIFICATION_SOUND_OPTIONS,
+  playNotificationSound,
+} from '../lib/soundEngine';
+import {
+  isSupabaseEnabled,
+  sbGetWaSettings,
+  sbSaveWaSettings,
+  sbSearchProfiles,
+  sbSendFriendRequest,
+} from '../lib/supabaseClient';
 import { getWaSettingsApi, saveWaSettingsApi } from '../lib/syncClient';
 import { useModalFocusTrap } from '../lib/useModalFocusTrap';
-import type { WaProvider } from '../types/workspace';
+import type {
+  AppFontId,
+  AppLanguage,
+  AppPreferences,
+  NotificationSoundId,
+  UserProfile,
+  WaProvider,
+} from '../types/workspace';
 import { CloseIcon } from './Icons';
 
 interface OnboardingTutorialModalProps {
@@ -11,8 +28,14 @@ interface OnboardingTutorialModalProps {
   userId: string | null;
   token: string | null;
   initialPhone: string;
+  profile: UserProfile;
+  prefs: AppPreferences;
+  notifSound: NotificationSoundId;
+  onSaveProfile: (patch: Partial<UserProfile>) => Promise<UserProfile>;
+  onUpdatePrefs: (patch: Partial<AppPreferences>) => void;
+  onChangeNotifSound: (sound: NotificationSoundId) => Promise<void>;
   onPhoneSaved: (phone: string) => Promise<void>;
-  onFinish: (loadStarter?: boolean) => Promise<void>;
+  onFinish: (options?: { loadStarter?: boolean; startTour?: boolean }) => Promise<void>;
   onClose: () => void;
 }
 
@@ -31,39 +54,80 @@ function generateToken(): string {
   );
 }
 
+async function compressAvatarFile(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve('');
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        const ratio = Math.min(280 / Math.max(1, img.width), 280 / Math.max(1, img.height), 1);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = ({
   open,
   serverUrl,
   userId,
   token,
   initialPhone,
+  profile,
+  prefs,
+  notifSound,
+  onSaveProfile,
+  onUpdatePrefs,
+  onChangeNotifSound,
   onPhoneSaved,
   onFinish,
   onClose,
 }) => {
   const cloudMode = isSupabaseEnabled();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [displayName, setDisplayName] = useState(profile.displayName || '');
+  const [username, setUsername] = useState(profile.username || '');
+  const [bio, setBio] = useState(profile.bio || '');
+  const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl || '');
+
   const [phone, setPhone] = useState(initialPhone);
-  const [enableWa, setEnableWa] = useState(true);
   const [provider, setProvider] = useState<WaProvider>('custom_webhook');
   const [endpointUrl, setEndpointUrl] = useState('');
   const [waToken, setWaToken] = useState('');
-  const [hasExistingToken, setHasExistingToken] = useState(false);
-  const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const [friendSuggestions, setFriendSuggestions] = useState<UserProfile[]>([]);
+  const [requestedIds, setRequestedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const dialogRef = useRef<HTMLDivElement>(null);
-  const phoneInputRef = useRef<HTMLInputElement>(null);
-  useModalFocusTrap(open, dialogRef, onClose, phoneInputRef);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  useModalFocusTrap(open, dialogRef, onClose, closeBtnRef);
 
   useEffect(() => {
     if (!open) return;
     setStep(1);
-    setStatusMsg('');
     setErrorMsg('');
-    setCopiedCmd(false);
+    setDisplayName(profile.displayName || '');
+    setUsername(profile.username || '');
+    setBio(profile.bio || '');
+    setAvatarUrl(profile.avatarUrl || '');
     setPhone(initialPhone);
 
     if (cloudMode && userId) {
@@ -72,84 +136,88 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
           if (s.targetPhone) setPhone(s.targetPhone);
           setProvider(s.provider || 'custom_webhook');
           setEndpointUrl(s.endpointUrl || '');
-          setEnableWa(s.hasToken ? s.enabled : true);
-          setHasExistingToken(s.hasToken);
-          if (!s.hasToken) setWaToken(generateToken());
+          setWaToken(s.hasToken ? '' : generateToken());
         })
-        .catch(() => {
-          setWaToken((prev) => prev || generateToken());
-        });
+        .catch(() => {});
+      sbSearchProfiles('', userId)
+        .then((list) => setFriendSuggestions(list.slice(0, 6)))
+        .catch(() => {});
     } else if (!cloudMode && token) {
       getWaSettingsApi(serverUrl, token)
         .then((res) => {
-          const s = res.settings;
-          if (s.targetPhone) setPhone(s.targetPhone);
-          setProvider(s.provider || 'custom_webhook');
-          setEndpointUrl(s.endpointUrl || '');
-          setEnableWa(s.hasToken ? s.enabled : true);
-          setHasExistingToken(s.hasToken);
-          if (!s.hasToken) setWaToken(generateToken());
+          if (res.settings.targetPhone) setPhone(res.settings.targetPhone);
         })
-        .catch(() => {
-          setWaToken((prev) => prev || generateToken());
-        });
-    } else {
-      setWaToken((prev) => prev || generateToken());
+        .catch(() => {});
     }
-  }, [open, initialPhone, cloudMode, userId, token, serverUrl]);
+  }, [open, initialPhone, cloudMode, userId, token, serverUrl, profile]);
 
   if (!open) return null;
 
-  const handleSavePhoneAndNext = async (e: React.FormEvent) => {
+  const handleSaveProfileStep = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = phone.trim();
-    if (!cleaned) {
-      setErrorMsg('Isi nomor WhatsApp tujuan terlebih dahulu, atau pilih Lewati.');
-      return;
-    }
     setBusy(true);
     setErrorMsg('');
-    setStatusMsg('');
     try {
-      if (token && (!cloudMode || userId)) {
-        if (cloudMode && userId) {
-          await sbSaveWaSettings(userId, {
-            enabled: enableWa,
-            provider,
-            endpointUrl: endpointUrl.trim(),
-            apiToken: waToken.trim() || undefined,
-            targetPhone: cleaned,
-            sessionName: 'default',
-          });
-        } else {
-          await saveWaSettingsApi(serverUrl, token, {
-            enabled: enableWa,
-            provider,
-            endpointUrl: endpointUrl.trim(),
-            apiToken: waToken.trim() || undefined,
-            targetPhone: cleaned,
-            sessionName: 'default',
-          });
-        }
-      }
-      await onPhoneSaved(cleaned);
-      setStep(2);
+      await onSaveProfile({
+        displayName: displayName.trim() || 'Pengguna Jilid',
+        username: username.trim() || undefined,
+        bio: bio.trim(),
+        avatarUrl,
+      });
+      setStep(3);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan nomor WhatsApp.');
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan profil.');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleCopyBotCmd = async () => {
-    const cmd = `.jilidpasang ${waToken.trim() || '<TOKEN_ANDA>'}`;
+  const handleSavePhoneAndSound = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const cleaned = phone.trim();
+    setBusy(true);
     try {
-      await navigator.clipboard.writeText(cmd);
-    } catch {
-      // Ignore clipboard error when browser restricts non-gesture writes.
+      if (cleaned) {
+        if (token && (!cloudMode || userId)) {
+          if (cloudMode && userId) {
+            await sbSaveWaSettings(userId, {
+              enabled: true,
+              provider,
+              endpointUrl: endpointUrl.trim(),
+              apiToken: waToken.trim() || undefined,
+              targetPhone: cleaned,
+              sessionName: 'default',
+            }).catch(() => {});
+          } else {
+            await saveWaSettingsApi(serverUrl, token, {
+              enabled: true,
+              provider,
+              endpointUrl: endpointUrl.trim(),
+              apiToken: waToken.trim() || undefined,
+              targetPhone: cleaned,
+              sessionName: 'default',
+            }).catch(() => {});
+          }
+        }
+        await onPhoneSaved(cleaned);
+      }
+      setStep(4);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan setelan.');
+    } finally {
+      setBusy(false);
     }
-    setCopiedCmd(true);
-    window.setTimeout(() => setCopiedCmd(false), 1800);
+  };
+
+  const handleAddSuggestedFriend = async (targetId: string) => {
+    if (!userId) return;
+    try {
+      await sbSendFriendRequest(userId, targetId);
+      setRequestedIds((prev) => [...prev, targetId]);
+    } catch {
+      setRequestedIds((prev) => [...prev, targetId]);
+    }
   };
 
   return (
@@ -169,13 +237,13 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
       >
         <div className="modal-head">
           <div>
-            <h2 id="onboarding-title">Tutorial Singkat &amp; Nomor WhatsApp Tujuan</h2>
+            <h2 id="onboarding-title">Selamat Datang di Jilid</h2>
             <p className="modal-sub">
-              Langkah {step} dari 3: siapkan pengiriman pengingat otomatis ke WhatsApp dan pelajari
-              Fitur Cepat AI.
+              Langkah {step} dari 4: siapkan profil, bahasa, suara notifikasi, dan panduan ruang kerja.
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             className="btn btn-ghost btn-icon"
             onClick={onClose}
@@ -185,207 +253,248 @@ export const OnboardingTutorialModal: React.FC<OnboardingTutorialModalProps> = (
           </button>
         </div>
 
-        <div className="onboarding-steps" aria-label="Kemajuan tutorial">
-          <button
-            type="button"
-            className={`btn btn-sm ${step === 1 ? 'btn-primary' : ''}`}
-            onClick={() => setStep(1)}
-          >
-            1. Nomor WhatsApp Tujuan
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${step === 2 ? 'btn-primary' : ''}`}
-            onClick={() => setStep(2)}
-          >
-            2. Fitur Cepat AI
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${step === 3 ? 'btn-primary' : ''}`}
-            onClick={() => setStep(3)}
-          >
-            3. Mulai Pakai
-          </button>
+        <div className="onboarding-steps" aria-label="Tahapan setup">
+          <span className={`tag-chip ${step === 1 ? 'is-selected' : ''}`}>1. Bahasa &amp; Huruf</span>
+          <span className={`tag-chip ${step === 2 ? 'is-selected' : ''}`}>2. Profil Anda</span>
+          <span className={`tag-chip ${step === 3 ? 'is-selected' : ''}`}>3. Suara &amp; WA</span>
+          <span className={`tag-chip ${step === 4 ? 'is-selected' : ''}`}>4. Teman &amp; Tur</span>
         </div>
 
+        {errorMsg && (
+          <div role="alert" className="alert-box alert-box--err">
+            {errorMsg}
+          </div>
+        )}
+
         {step === 1 && (
-          <form className="modal-form" onSubmit={handleSavePhoneAndNext}>
-            <div className="field-group">
-              <label htmlFor="onboard-wa-phone">Nomor WhatsApp Tujuan Chat Peringatan</label>
-              <input
-                ref={phoneInputRef}
-                id="onboard-wa-phone"
-                type="tel"
-                className="field-control"
-                value={phone}
-                placeholder="081234567890 atau 6281234567890"
-                onChange={(e) => setPhone(e.target.value)}
-              />
-              <span className="account-sub">
-                Bot akan mengirim pengingat jadwal ke nomor ini ketika tugas jatuh tempo.
-              </span>
-            </div>
-
-            <label className="check-inline">
-              <input
-                type="checkbox"
-                checked={enableWa}
-                onChange={(e) => setEnableWa(e.target.checked)}
-              />
-              <span>Aktifkan pengiriman chat peringatan otomatis lewat Bot WhatsApp</span>
-            </label>
-
+          <div className="modal-form">
             <div className="account-box">
-              <strong>Tautkan ke Bot WhatsApp Denia (6283827112681)</strong>
+              <strong>Pilih Bahasa &amp; Gaya Huruf Nyaman Anda</strong>
               <span className="account-sub">
-                Token Anda{hasExistingToken && !waToken ? ' sudah tersimpan di server.' : ':'}
-              </span>
-              {waToken && (
-                <div className="onboarding-cmd-row">
-                  <code>.jilidpasang {waToken}</code>
-                  <button type="button" className="btn btn-sm" onClick={handleCopyBotCmd}>
-                    {copiedCmd ? 'Disalin' : 'Salin Perintah'}
-                  </button>
-                </div>
-              )}
-              <span className="account-sub">
-                Kirim perintah tersebut dari WhatsApp owner ke bot agar bot mulai mengambil pengingat
-                Anda tiap 30 detik.
+                Semua pengaturan tampilan ini dapat diubah kapan saja lewat tab Profil &amp; Pengaturan.
               </span>
             </div>
-
-            <details className="onboarding-details">
-              <summary>Opsional: gunakan webhook pribadi / Fonnte / Wablas / WAHA</summary>
-              <div className="modal-form" style={{ marginTop: 10 }}>
-                <div className="field-group">
-                  <label htmlFor="onboard-wa-provider">Jenis Bot / API</label>
-                  <select
-                    id="onboard-wa-provider"
-                    className="field-control"
-                    value={provider}
-                    onChange={(e) => setProvider(e.target.value as WaProvider)}
-                  >
-                    <option value="custom_webhook">Bot Pribadi / Webhook JSON / Denia</option>
-                    <option value="fonnte">Fonnte</option>
-                    <option value="meta_cloud">WhatsApp Cloud API (Meta)</option>
-                    <option value="waha">WAHA (Self-hosted)</option>
-                  </select>
-                </div>
-                <div className="field-group">
-                  <label htmlFor="onboard-wa-endpoint">URL Endpoint Webhook (kosongkan jika pakai Denia)</label>
-                  <input
-                    id="onboard-wa-endpoint"
-                    type="url"
-                    className="field-control"
-                    value={endpointUrl}
-                    placeholder="https://bot-anda.example.com/api/send"
-                    onChange={(e) => setEndpointUrl(e.target.value)}
-                  />
-                </div>
+            <div className="tpl-controls" style={{ marginBottom: 0 }}>
+              <div className="field-group" style={{ flex: '1 1 180px' }}>
+                <label htmlFor="onboard-lang">Bahasa Aplikasi</label>
+                <select
+                  id="onboard-lang"
+                  className="field-control"
+                  value={prefs.language}
+                  onChange={(e) => onUpdatePrefs({ language: e.target.value as AppLanguage })}
+                >
+                  <option value="id">Bahasa Indonesia</option>
+                  <option value="en">English</option>
+                </select>
               </div>
-            </details>
-
-            {statusMsg && (
-              <div role="status" className="alert-box alert-box--ok">
-                {statusMsg}
+              <div className="field-group" style={{ flex: '1 1 180px' }}>
+                <label htmlFor="onboard-font">Jenis Huruf</label>
+                <select
+                  id="onboard-font"
+                  className="field-control"
+                  value={prefs.fontFamily}
+                  onChange={(e) => onUpdatePrefs({ fontFamily: e.target.value as AppFontId })}
+                >
+                  <option value="editorial">Editorial Hangat</option>
+                  <option value="sans">Modern Sans</option>
+                  <option value="classic">Klasik Buku</option>
+                  <option value="mono">Mono Teknis</option>
+                </select>
               </div>
-            )}
-            {errorMsg && (
-              <div role="alert" className="alert-box alert-box--err">
-                {errorMsg}
-              </div>
-            )}
-
+            </div>
             <div className="onboarding-footer">
-              <button type="button" className="btn btn-sm" onClick={() => setStep(2)}>
-                Lewati langkah ini
+              <button type="button" className="btn btn-sm" onClick={() => void onFinish({ loadStarter: true, startTour: false })}>
+                Lewati Setup
               </button>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Menyimpan...' : 'Simpan Nomor & Lanjut'}
+              <button type="button" className="btn btn-primary" onClick={() => setStep(2)}>
+                Lanjut Isi Profil
               </button>
             </div>
-          </form>
+          </div>
         )}
 
         {step === 2 && (
-          <div className="modal-form">
-            <div className="account-box">
-              <strong>Cara Pakai Fitur Cepat AI di Beranda</strong>
-              <span className="account-sub">
-                Ketik kalimat jadwal sehari-hari dan Jilid langsung memecah tanggal, jam, menit,
-                dan judul pengingat untuk dikirim ke WhatsApp:
-              </span>
-              <ul className="onboarding-list">
-                <li>
-                  <code>Ingatkan rapat klien besok jam 14:30</code> (otomatis jadwalkan besok pukul
-                  14:30)
-                </li>
-                <li>
-                  <code>Bayar listrik Senin jam 08:00 tiap minggu</code> (otomatis pilih Senin &amp;
-                  ulang mingguan)
-                </li>
-                <li>
-                  <code>Matikan kompor 15 menit lagi</code> (otomatis hitung +15 menit dari sekarang)
-                </li>
-              </ul>
+          <form className="modal-form" onSubmit={handleSaveProfileStep}>
+            <div className="profile-media-controls">
+              <label className="btn btn-sm block-upload-btn">
+                <span>{avatarUrl ? 'Ganti Foto Profil' : 'Unggah Foto Profil'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setAvatarUrl(await compressAvatarFile(f));
+                  }}
+                />
+              </label>
+              {avatarUrl && (
+                <img
+                  src={avatarUrl}
+                  alt="Pratinjau foto"
+                  style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover' }}
+                />
+              )}
             </div>
 
-            <div className="account-box">
-              <strong>Pintasan Keyboard Utama</strong>
-              <ul className="onboarding-list">
-                <li>
-                  <code>Ctrl+Shift+R</code> : buka daftar pengingat dan setelan WhatsApp lengkap.
-                </li>
-                <li>
-                  <code>Ctrl+Shift+N</code> : tangkap cepat catatan atau dikte suara ke Kotak Masuk.
-                </li>
-                <li>
-                  <code>Ctrl+K</code> : cari catatan, basis data, dan perintah studio.
-                </li>
-              </ul>
+            <div className="tpl-controls" style={{ marginBottom: 0 }}>
+              <div className="field-group" style={{ flex: '1 1 180px' }}>
+                <label htmlFor="onboard-name">Nama Tampilan</label>
+                <input
+                  id="onboard-name"
+                  type="text"
+                  className="field-control"
+                  value={displayName}
+                  placeholder="Nama Anda"
+                  onChange={(e) => setDisplayName(e.target.value)}
+                />
+              </div>
+              <div className="field-group" style={{ flex: '1 1 160px' }}>
+                <label htmlFor="onboard-username">Username (@)</label>
+                <input
+                  id="onboard-username"
+                  type="text"
+                  className="field-control"
+                  value={username}
+                  placeholder="nama_anda"
+                  onChange={(e) =>
+                    setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="onboard-bio">Biodata Singkat (opsional)</label>
+              <input
+                id="onboard-bio"
+                type="text"
+                className="field-control"
+                value={bio}
+                placeholder="Pelajar, kreator, atau fokus target Anda..."
+                onChange={(e) => setBio(e.target.value)}
+              />
             </div>
 
             <div className="onboarding-footer">
               <button type="button" className="btn btn-sm" onClick={() => setStep(1)}>
                 Kembali
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => setStep(3)}>
-                Lanjut ke Langkah Akhir
-              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn btn-sm" onClick={() => setStep(3)}>
+                  Lewati Langkah Ini
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  {busy ? 'Menyimpan...' : 'Simpan Profil & Lanjut'}
+                </button>
+              </div>
             </div>
-          </div>
+          </form>
         )}
 
         {step === 3 && (
+          <form className="modal-form" onSubmit={handleSavePhoneAndSound}>
+            <div className="field-group">
+              <label htmlFor="onboard-sound">Suara Notifikasi Pengingat</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <select
+                  id="onboard-sound"
+                  className="field-control"
+                  style={{ flex: '1 1 200px' }}
+                  value={notifSound}
+                  onChange={(e) => {
+                    const s = e.target.value as NotificationSoundId;
+                    void onChangeNotifSound(s);
+                    if (s !== 'silent') void playNotificationSound(s);
+                  }}
+                >
+                  {NOTIFICATION_SOUND_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void playNotificationSound(notifSound)}
+                >
+                  Putar Suara
+                </button>
+              </div>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="onboard-wa-phone">Nomor WhatsApp Tujuan Pengingat (opsional)</label>
+              <input
+                id="onboard-wa-phone"
+                type="tel"
+                className="field-control"
+                value={phone}
+                placeholder="Mis. 081234567890"
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+
+            <div className="onboarding-footer">
+              <button type="button" className="btn btn-sm" onClick={() => setStep(2)}>
+                Kembali
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {busy ? 'Menyimpan...' : 'Simpan & Lanjut'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {step === 4 && (
           <div className="modal-form">
             <div className="account-box">
-              <strong>Semua Siap Dipakai</strong>
+              <strong>Temukan Teman &amp; Ikuti Tur Interaktif</strong>
               <span className="account-sub">
-                {phone.trim()
-                  ? `Nomor WhatsApp tujuan aktif: ${phone.trim()}.`
-                  : 'Anda bisa mengisi nomor WhatsApp kapan saja lewat Beranda atau menu Pengingat.'}
-              </span>
-              <span className="account-sub">
-                Pilih muat Panduan Singkat jika ingin contoh catatan + papan tugas siap pakai, atau
-                langsung mulai dari Beranda Studio.
+                Anda dapat menambahkan pengguna di bawah atau langsung memulai tur panduan
+                interaktif yang menyoroti setiap tombol penting.
               </span>
             </div>
+
+            {friendSuggestions.length > 0 && (
+              <ul className="social-person-list">
+                {friendSuggestions.map((person) => {
+                  const sent = requestedIds.includes(person.userId);
+                  return (
+                    <li key={person.userId} className="social-person-row">
+                      <div>
+                        <strong>{person.displayName}</strong>
+                        <div className="account-sub">@{person.username}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${sent ? '' : 'btn-primary'}`}
+                        disabled={sent}
+                        onClick={() => void handleAddSuggestedFriend(person.userId)}
+                      >
+                        {sent ? 'Terkirim' : '+ Tambah Teman'}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
 
             <div className="onboarding-footer">
               <button
                 type="button"
-                className="btn"
-                onClick={() => onFinish(true)}
+                className="btn btn-sm"
+                onClick={() => void onFinish({ loadStarter: true, startTour: false })}
               >
-                Muat Panduan Singkat &amp; Mulai
+                Lewati Tur (Langsung ke Beranda)
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => onFinish(false)}
+                onClick={() => void onFinish({ loadStarter: true, startTour: true })}
               >
-                Mulai di Beranda
+                Mulai Tur Panduan
               </button>
             </div>
           </div>

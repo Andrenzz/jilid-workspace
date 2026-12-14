@@ -212,3 +212,65 @@ export const UserProfileIcon: React.FC<IconProps> = ({ size = 16 }) => (
     <path d="M4.5 20C5.4 16.5 8.3 14.5 12 14.5C15.7 14.5 18.6 16.5 19.5 20" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );
+
+export const FriendsIcon: React.FC<IconProps> = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="9" cy="8.5" r="3.2" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M3 19.5C3.8 16.4 6.2 14.8 9 14.8C11.8 14.8 14.2 16.4 15 19.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <circle cx="16.8" cy="9.2" r="2.4" stroke="currentColor" strokeWidth="1.7" />
+    <path d="M16 14.8C18.4 15.1 20.2 16.6 21 19.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+  </svg>
+);
+
+export const SettingsIcon: React.FC<IconProps> = ({ size = 17 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="3.2" stroke="currentColor" strokeWidth="1.8" />
+    <path
+      d="M12 2.8V5M12 19V21.2M4.9 4.9L6.5 6.5M17.5 17.5L19.1 19.1M2.8 12H5M19 12H21.2M4.9 19.1L6.5 17.5M17.5 6.5L19.1 4.9"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+export const ChatIcon: React.FC<IconProps> = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 5.5H20V16.5H8.5L4 20V5.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+  </svg>
+);
+
+export const ShareIcon: React.FC<IconProps> = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="18" cy="5.5" r="2.5" stroke="currentColor" strokeWidth="1.8" />
+    <circle cx="6" cy="12" r="2.5" stroke="currentColor" strokeWidth="1.8" />
+    <circle cx="18" cy="18.5" r="2.5" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M8.3 10.8L15.7 6.7M8.3 13.2L15.7 17.3" stroke="currentColor" strokeWidth="1.8" />
+  </svg>
+);
+
+export const CommentIcon: React.FC<IconProps> = ({ size = 15 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 6C4 4.9 4.9 4 6 4H18C19.1 4 20 4.9 20 6V15C20 16.1 19.1 17 18 17H9L5 20V17H6C4.9 17 4 16.1 4 15V6Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+  </svg>
+);
+
+export const HistoryIcon: React.FC<IconProps> = ({ size = 15 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 12A8 8 0 1 0 6.5 6.2L4 8.5M4 4V8.5H8.5M12 7.5V12.5L15 14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const GlobeIcon: React.FC<IconProps> = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.8" />
+    <ellipse cx="12" cy="12" rx="4" ry="8.5" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M3.8 12H20.2" stroke="currentColor" strokeWidth="1.6" />
+  </svg>
+);
+
+export const EmbedIcon: React.FC<IconProps> = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M8.5 8L4 12L8.5 16M15.5 8L20 12L15.5 16M13 6L11 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);

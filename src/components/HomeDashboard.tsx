@@ -1,613 +1,242 @@
-import React, { useEffect, useState } from 'react';
-import {
-  combineDateTimeMs,
-  formatIndonesianDayDate,
-  parseIndonesianReminder,
-  toDateInputStr,
-  toTimeInputStr,
-} from '../lib/smartReminderParser';
-import { TEMPLATES } from '../lib/templates';
-import type { ReminderItem, ReminderRepeat, Sheet } from '../types/workspace';
-import {
-  BellIcon,
-  CaptureIcon,
-  DocIcon,
-  PlusIcon,
-  TableIcon,
-  TemplateIcon,
-} from './Icons';
+import React, { useMemo, useState } from 'react';
+import { t } from '../lib/i18n';
+import { resolveCoverStyle } from '../lib/visualPresets';
+import type { AppLanguage, Sheet } from '../types/workspace';
+import { PlusIcon, SearchIcon } from './Icons';
 
 interface HomeDashboardProps {
+  language: AppLanguage;
   userName: string | null;
-  isSignedIn: boolean;
-  waTargetPhone: string;
-  reminders: ReminderItem[];
   sheets: Sheet[];
-  onSaveQuickWaPhone: (phone: string) => Promise<void>;
-  onCreateReminder: (payload: {
-    title: string;
-    notes: string;
-    dueAt: number;
-    repeatRule: ReminderRepeat;
-    sendWhatsapp: boolean;
-    saveToInbox: boolean;
-  }) => Promise<void>;
-  onUpdateReminder: (id: string, patch: Partial<ReminderItem>) => Promise<void>;
-  onQuickAiNote: (prompt: string) => Promise<void>;
+  sharedSheets: Sheet[];
   onOpenSheet: (id: string) => void;
-  onCreateDoc: () => void;
-  onCreateDatabase: () => void;
-  onOpenTemplates: () => void;
+  onGoCreateTab: () => void;
   onLoadStarter: () => void;
-  onOpenTutorial: () => void;
-  onOpenReminders: () => void;
-  onOpenSync: () => void;
 }
 
-const PROMPT_CHIPS = [
-  'Rapat tim besok jam 09:00',
-  'Olahraga sore jam 17:15',
-  'Bayar tagihan Senin jam 08:30',
-];
+function getTimeGreeting(lang: AppLanguage): string {
+  const hr = new Date().getHours();
+  if (hr < 11) return t(lang, 'greetingMorning');
+  if (hr < 15) return t(lang, 'greetingAfternoon');
+  if (hr < 19) return t(lang, 'greetingEvening');
+  return t(lang, 'greetingNight');
+}
 
-const NOTE_CHIPS = [
-  'Rencana belajar minggu ini, ringkas materi kuliah, latihan soal',
-  'Daftar belanja mingguan dan menu makan keluarga',
-];
+function getSheetExcerpt(sheet: Sheet): string {
+  const parts = sheet.blocks
+    .map((b) => (b.content || b.imageCaption || '').trim())
+    .filter(Boolean);
+  if (parts.length > 0) {
+    return parts.slice(0, 2).join(' · ').slice(0, 125);
+  }
+  if (sheet.database.rows.length > 0) {
+    return `${sheet.database.rows.length} baris basis data siap dikelola.`;
+  }
+  return 'Lembar catatan Jilid siap ditulis atau dibagikan.';
+}
+
+function formatRelativeTime(ts: number, lang: AppLanguage): string {
+  const diffMin = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (diffMin < 1) return lang === 'en' ? 'Just now' : 'Baru saja';
+  if (diffMin < 60) return lang === 'en' ? `${diffMin}m ago` : `${diffMin} menit lalu`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return lang === 'en' ? `${diffHr} jam lalu`.replace(' jam lalu', 'h ago') : `${diffHr} jam lalu`;
+  return new Date(ts).toLocaleDateString(lang === 'en' ? 'en-US' : 'id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export const HomeDashboard: React.FC<HomeDashboardProps> = ({
-  userName,
-  isSignedIn,
-  waTargetPhone,
-  reminders,
+  language,
   sheets,
-  onSaveQuickWaPhone,
-  onCreateReminder,
-  onUpdateReminder,
-  onQuickAiNote,
+  sharedSheets,
   onOpenSheet,
-  onCreateDoc,
-  onCreateDatabase,
-  onOpenTemplates,
+  onGoCreateTab,
   onLoadStarter,
-  onOpenTutorial,
-  onOpenReminders,
-  onOpenSync,
 }) => {
-  const [aiTab, setAiTab] = useState<'reminder' | 'note'>('reminder');
-  const [aiInput, setAiInput] = useState('');
-  const [noteInput, setNoteInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState<string>('all');
 
-  const [title, setTitle] = useState('');
-  const [dateStr, setDateStr] = useState(() => toDateInputStr(new Date(Date.now() + 15 * 60 * 1000)));
-  const [timeStr, setTimeStr] = useState(() => toTimeInputStr(new Date(Date.now() + 15 * 60 * 1000)));
-  const [repeatRule, setRepeatRule] = useState<ReminderRepeat>('none');
-  const [sendWhatsapp, setSendWhatsapp] = useState(true);
-  const [detectedParts, setDetectedParts] = useState<string[]>([]);
-  const [quickPhoneDraft, setQuickPhoneDraft] = useState(waTargetPhone);
+  const allActiveSheets = useMemo(() => {
+    const owned = sheets.filter((s) => s.deletedAt === null);
+    const seen = new Set(owned.map((s) => s.id));
+    const extras = sharedSheets.filter((s) => s.deletedAt === null && !seen.has(s.id));
+    return [...owned, ...extras].sort((a, b) => {
+      if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+      return b.updatedAt - a.updatedAt;
+    });
+  }, [sheets, sharedSheets]);
 
-  const [busy, setBusy] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-
-  useEffect(() => {
-    setQuickPhoneDraft(waTargetPhone);
-  }, [waTargetPhone]);
-
-  const applyAiText = (raw: string) => {
-    setAiInput(raw);
-    if (!raw.trim()) {
-      setTitle('');
-      setDetectedParts([]);
-      return;
-    }
-    const parsed = parseIndonesianReminder(raw);
-    setTitle(parsed.title);
-    setDateStr(parsed.dateStr);
-    setTimeStr(parsed.timeStr);
-    setRepeatRule(parsed.repeatRule);
-    setDetectedParts(parsed.detectedParts);
-  };
-
-  const applyTimeOffset = (minutes: number) => {
-    const d = new Date(Date.now() + minutes * 60 * 1000);
-    setDateStr(toDateInputStr(d));
-    setTimeStr(toTimeInputStr(d));
-  };
-
-  const applyClockTime = (hhmm: string) => {
-    setTimeStr(hhmm);
-  };
-
-  const handleScheduleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const finalTitle = title.trim() || aiInput.trim();
-    if (!finalTitle) {
-      setErrorMsg('Ketik kalimat jadwal atau isi apa yang ingin diingatkan.');
-      return;
-    }
-    setBusy(true);
-    setErrorMsg('');
-    setStatusMsg('');
-    try {
-      const trimmedPhone = quickPhoneDraft.trim();
-      if (sendWhatsapp && trimmedPhone && trimmedPhone !== waTargetPhone) {
-        await onSaveQuickWaPhone(trimmedPhone);
+  const topTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of allActiveSheets) {
+      for (const tag of s.tags) {
+        const clean = tag.trim();
+        if (clean) counts.set(clean, (counts.get(clean) || 0) + 1);
       }
-      const dueAt = combineDateTimeMs(dateStr, timeStr);
-      await onCreateReminder({
-        title: finalTitle,
-        notes: aiInput.trim() && aiInput.trim() !== finalTitle ? aiInput.trim() : '',
-        dueAt,
-        repeatRule,
-        sendWhatsapp,
-        saveToInbox: true,
-      });
-      setAiInput('');
-      setTitle('');
-      setDetectedParts([]);
-      setStatusMsg(
-        `Pengingat "${finalTitle}" dijadwalkan untuk ${formatIndonesianDayDate(dateStr)} pukul ${timeStr}.`
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal menjadwalkan pengingat.');
-    } finally {
-      setBusy(false);
     }
-  };
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([tag]) => tag);
+  }, [allActiveSheets]);
 
-  const handleNoteSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = noteInput.trim();
-    if (!clean) {
-      setErrorMsg('Ketik topik atau daftar langkah catatan terlebih dahulu.');
-      return;
-    }
-    setBusy(true);
-    setErrorMsg('');
-    setStatusMsg('');
-    try {
-      await onQuickAiNote(clean);
-      setNoteInput('');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat catatan otomatis.');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const filteredSheets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allActiveSheets.filter((s) => {
+      if (activeFilter === 'pinned' && !s.pinned) return false;
+      if (activeFilter === 'public' && !s.isPublic) return false;
+      if (activeFilter === 'shared' && !s.sharedRole) return false;
+      if (
+        activeFilter !== 'all' &&
+        activeFilter !== 'pinned' &&
+        activeFilter !== 'public' &&
+        activeFilter !== 'shared' &&
+        !s.tags.includes(activeFilter)
+      ) {
+        return false;
+      }
 
-  const handleSaveInlinePhone = async () => {
-    const cleaned = quickPhoneDraft.trim();
-    if (!cleaned) return;
-    setBusy(true);
-    setErrorMsg('');
-    try {
-      await onSaveQuickWaPhone(cleaned);
-      setStatusMsg(`Nomor WhatsApp tujuan ${cleaned} disimpan.`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan nomor WhatsApp.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const todayLabel = formatIndonesianDayDate(toDateInputStr(new Date()));
-  const dayPreview = formatIndonesianDayDate(dateStr);
-  const activeReminders = [...reminders]
-    .filter((r) => r.status !== 'done')
-    .sort((a, b) => a.dueAt - b.dueAt)
-    .slice(0, 5);
-
-  const recentSheets = [...sheets]
-    .filter((s) => s.deletedAt === null)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 6);
+      if (!q) return true;
+      const inTitle = (s.title || '').toLowerCase().includes(q);
+      const inTags = s.tags.some((tag) => tag.toLowerCase().includes(q));
+      const inBody = s.blocks.some((b) => (b.content || '').toLowerCase().includes(q));
+      return inTitle || inTags || inBody;
+    });
+  }, [allActiveSheets, activeFilter, searchQuery]);
 
   return (
-    <section className="home-studio" aria-labelledby="home-greeting-title">
-      <div className="home-hero-row">
-        <div>
-          <span className="home-date-label">{todayLabel}</span>
-          <h1 id="home-greeting-title">
-            {userName ? `Halo, ${userName}` : 'Beranda Ruang Kerja Jilid'}
-          </h1>
-          <p className="home-hero-sub">
-            Jadwalkan pengingat chat WhatsApp secara instan dengan bahasa sehari-hari atau buat
-            catatan baru dari sini.
-          </p>
-        </div>
+    <section className="home-feed-studio" aria-labelledby="home-greeting-title">
+      <div className="home-feed-head">
+        <h1 id="home-greeting-title">{getTimeGreeting(language)}</h1>
+        <p className="home-feed-sub">
+          {t(language, 'homeSubtitle')} · {allActiveSheets.length} {t(language, 'notesCount')}
+        </p>
+      </div>
 
-        <div className="home-hero-actions">
+      <div className="home-search-bar">
+        <SearchIcon size={17} />
+        <input
+          type="search"
+          aria-label={t(language, 'searchNotesPlaceholder')}
+          placeholder={t(language, 'searchNotesPlaceholder')}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+      </div>
+
+      <div className="home-filter-chips" role="tablist" aria-label="Filter daftar catatan">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeFilter === 'all'}
+          className={`home-chip-pill ${activeFilter === 'all' ? 'is-selected' : ''}`}
+          onClick={() => setActiveFilter('all')}
+        >
+          {t(language, 'filterAll')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeFilter === 'pinned'}
+          className={`home-chip-pill ${activeFilter === 'pinned' ? 'is-selected' : ''}`}
+          onClick={() => setActiveFilter('pinned')}
+        >
+          📌 {t(language, 'filterPinned')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeFilter === 'public'}
+          className={`home-chip-pill ${activeFilter === 'public' ? 'is-selected' : ''}`}
+          onClick={() => setActiveFilter('public')}
+        >
+          {t(language, 'filterPublic')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeFilter === 'shared'}
+          className={`home-chip-pill ${activeFilter === 'shared' ? 'is-selected' : ''}`}
+          onClick={() => setActiveFilter('shared')}
+        >
+          {t(language, 'filterShared')}
+        </button>
+        {topTags.map((tag) => (
           <button
+            key={tag}
             type="button"
-            className={`wa-pill ${waTargetPhone ? 'is-ready' : ''}`}
-            onClick={onOpenTutorial}
+            role="tab"
+            aria-selected={activeFilter === tag}
+            className={`home-chip-pill ${activeFilter === tag ? 'is-selected' : ''}`}
+            onClick={() => setActiveFilter(tag)}
           >
-            <BellIcon size={15} />
-            <span>
-              {waTargetPhone ? `WA Tujuan: ${waTargetPhone}` : 'Atur Nomor WhatsApp Tujuan'}
-            </span>
+            #{tag}
           </button>
-
-          <button type="button" className="btn btn-sm" onClick={onOpenTutorial}>
-            Buka Tutorial
-          </button>
-
-          {!isSignedIn && (
-            <button type="button" className="btn btn-sm btn-primary" onClick={onOpenSync}>
-              Masuk / Daftar Akun
-            </button>
-          )}
-        </div>
+        ))}
       </div>
 
-      <div className="home-ai-card">
-        <div className="home-ai-head">
-          <div className="home-ai-title-wrap">
-            <CaptureIcon size={18} />
-            <div>
-              <h2>Fitur Cepat AI</h2>
-              <p className="account-sub">
-                Ketik jadwal dalam bahasa Indonesia. Jam, menit, hari, dan tujuan langsung terisi
-                otomatis.
-              </p>
-            </div>
-          </div>
+      <div className="home-feed-section-row">
+        <h2>{t(language, 'allNotesTitle')}</h2>
+        <button type="button" className="btn btn-sm btn-primary" onClick={onGoCreateTab}>
+          <PlusIcon size={15} />
+          <span>{t(language, 'navCreate')}</span>
+        </button>
+      </div>
 
-          <div className="modal-tabs" role="tablist" aria-label="Pilih mode Fitur Cepat AI">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={aiTab === 'reminder'}
-              className={`btn btn-sm ${aiTab === 'reminder' ? 'btn-primary' : ''}`}
-              onClick={() => {
-                setAiTab('reminder');
-                setErrorMsg('');
-              }}
-            >
-              Pengingat Cepat AI
+      {filteredSheets.length === 0 ? (
+        <div className="home-empty-feed">
+          <p>{t(language, 'noNotesYet')}</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button type="button" className="btn btn-primary" onClick={onGoCreateTab}>
+              {t(language, 'createFirstNote')}
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={aiTab === 'note'}
-              className={`btn btn-sm ${aiTab === 'note' ? 'btn-primary' : ''}`}
-              onClick={() => {
-                setAiTab('note');
-                setErrorMsg('');
-              }}
-            >
-              Buat Catatan Cepat
+            <button type="button" className="btn" onClick={onLoadStarter}>
+              Muat Panduan Singkat
             </button>
           </div>
         </div>
-
-        {aiTab === 'reminder' ? (
-          <form className="modal-form" onSubmit={handleScheduleSubmit}>
-            <div className="field-group">
-              <label htmlFor="home-ai-input">Tulis jadwal pengingat Anda</label>
-              <input
-                id="home-ai-input"
-                type="text"
-                className="field-control home-ai-prompt"
-                value={aiInput}
-                placeholder="Mis. Ingatkan bayar listrik besok jam 08:30"
-                onChange={(e) => applyAiText(e.target.value)}
-              />
-              <div className="home-chip-row">
-                {PROMPT_CHIPS.map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    className="btn btn-sm home-sample-chip"
-                    onClick={() => applyAiText(sample)}
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-              {detectedParts.length > 0 && (
-                <div className="home-detected-row" aria-live="polite">
-                  <span>Terbaca otomatis:</span>
-                  {detectedParts.map((part) => (
-                    <span key={part} className="tag-pill">
-                      {part}
-                    </span>
-                  ))}
+      ) : (
+        <div className="home-visual-grid">
+          {filteredSheets.map((sheet) => {
+            const coverStyle = sheet.coverUrl
+              ? resolveCoverStyle(sheet.coverUrl)
+              : resolveCoverStyle('grad:terracotta');
+            const badgeText = sheet.tags[0] ? `#${sheet.tags[0]}` : sheet.kind === 'database' ? 'Basis Data' : 'Catatan';
+            return (
+              <button
+                key={sheet.id}
+                type="button"
+                className="home-note-card"
+                onClick={() => onOpenSheet(sheet.id)}
+              >
+                <div className="home-note-cover" style={coverStyle}>
+                  <div className="home-note-cover-pills">
+                    {sheet.pinned && <span className="home-cover-pill">📌 Disematkan</span>}
+                    {sheet.sharedRole && <span className="home-cover-pill">Bersama</span>}
+                    {sheet.isPublic && <span className="home-cover-pill">Publik</span>}
+                    <span className="home-cover-pill">{badgeText}</span>
+                  </div>
+                  <span className="home-note-icon-badge">
+                    {sheet.icon || (sheet.kind === 'database' ? '📊' : '📄')}
+                  </span>
                 </div>
-              )}
-            </div>
 
-            <div className="home-ai-grid">
-              <div className="field-group" style={{ gridColumn: '1 / -1' }}>
-                <label htmlFor="home-ai-title">Apa yang diingatkan</label>
-                <input
-                  id="home-ai-title"
-                  type="text"
-                  className="field-control"
-                  value={title}
-                  placeholder="Isi judul pengingat"
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="home-ai-date">Hari &amp; Tanggal ({dayPreview})</label>
-                <input
-                  id="home-ai-date"
-                  type="date"
-                  className="field-control"
-                  value={dateStr}
-                  onChange={(e) => setDateStr(e.target.value)}
-                />
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="home-ai-time">Jam &amp; Menit</label>
-                <input
-                  id="home-ai-time"
-                  type="time"
-                  className="field-control"
-                  value={timeStr}
-                  onChange={(e) => setTimeStr(e.target.value)}
-                />
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="home-ai-repeat">Ulangi</label>
-                <select
-                  id="home-ai-repeat"
-                  className="field-control"
-                  value={repeatRule}
-                  onChange={(e) => setRepeatRule(e.target.value as ReminderRepeat)}
-                >
-                  <option value="none">Sekali saja</option>
-                  <option value="daily">Setiap hari</option>
-                  <option value="weekly">Setiap minggu</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="home-chip-row">
-              <button type="button" className="btn btn-sm" onClick={() => applyTimeOffset(10)}>
-                +10 menit
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => applyTimeOffset(60)}>
-                +1 jam
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => applyClockTime('08:00')}>
-                08:00
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => applyClockTime('19:00')}>
-                19:00
-              </button>
-            </div>
-
-            <label className="check-inline">
-              <input
-                id="home-ai-wa"
-                type="checkbox"
-                checked={sendWhatsapp}
-                onChange={(e) => setSendWhatsapp(e.target.checked)}
-              />
-              <span>
-                Kirim chat peringatan ke WhatsApp
-                {waTargetPhone ? ` (${waTargetPhone})` : ''}
-              </span>
-            </label>
-
-            {sendWhatsapp && !waTargetPhone && (
-              <div className="account-box">
-                <label htmlFor="home-ai-wa-phone">Nomor WhatsApp Tujuan (belum diatur)</label>
-                <div className="home-inline-wa-row">
-                  <input
-                    id="home-ai-wa-phone"
-                    type="tel"
-                    className="field-control"
-                    value={quickPhoneDraft}
-                    placeholder="081234567890"
-                    onChange={(e) => setQuickPhoneDraft(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={busy || !quickPhoneDraft.trim()}
-                    onClick={handleSaveInlinePhone}
-                  >
-                    Simpan Nomor
-                  </button>
+                <div className="home-note-body">
+                  <h3>{sheet.title || 'Tanpa Judul'}</h3>
+                  <p>{getSheetExcerpt(sheet)}</p>
+                  <div className="home-note-foot">
+                    <span>{formatRelativeTime(sheet.updatedAt, language)}</span>
+                    <span>{sheet.blocks.length} blok</span>
+                  </div>
                 </div>
-              </div>
-            )}
-
-            {statusMsg && (
-              <div role="status" className="alert-box alert-box--ok">
-                {statusMsg}
-              </div>
-            )}
-
-            {errorMsg && (
-              <div role="alert" className="alert-box alert-box--err">
-                {errorMsg}
-              </div>
-            )}
-
-            <div className="home-ai-actions">
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Menyimpan...' : 'Simpan & Jadwalkan Pengingat'}
               </button>
-              <button type="button" className="btn btn-sm" onClick={onOpenReminders}>
-                Setelan Bot WhatsApp
-              </button>
-            </div>
-          </form>
-        ) : (
-          <form className="modal-form" onSubmit={handleNoteSubmit}>
-            <div className="field-group">
-              <label htmlFor="home-ai-note-input">Topik atau daftar hal yang ingin ditulis</label>
-              <textarea
-                id="home-ai-note-input"
-                rows={3}
-                className="field-control"
-                value={noteInput}
-                placeholder="Mis. Persiapan ujian akhir, rangkum bab 1 sampai 4, dan latihan soal"
-                onChange={(e) => setNoteInput(e.target.value)}
-              />
-              <div className="home-chip-row">
-                {NOTE_CHIPS.map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    className="btn btn-sm home-sample-chip"
-                    onClick={() => setNoteInput(sample)}
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {errorMsg && (
-              <div role="alert" className="alert-box alert-box--err">
-                {errorMsg}
-              </div>
-            )}
-
-            <div className="home-ai-actions">
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                Buat Lembar Otomatis
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-
-      <div className="home-lower-grid">
-        <section className="home-panel" aria-labelledby="home-rem-title">
-          <div className="home-panel-head">
-            <h2 id="home-rem-title">Pengingat Aktif ({activeReminders.length})</h2>
-            <button type="button" className="btn btn-sm" onClick={onOpenReminders}>
-              Kelola Semua
-            </button>
-          </div>
-
-          {activeReminders.length === 0 ? (
-            <p className="account-sub">
-              Belum ada pengingat aktif. Buat satu di Fitur Cepat AI di atas.
-            </p>
-          ) : (
-            <ul className="home-rem-list">
-              {activeReminders.map((rem) => {
-                const d = new Date(rem.dueAt);
-                const whenText = `${formatIndonesianDayDate(toDateInputStr(d))} · ${toTimeInputStr(d)}`;
-                return (
-                  <li key={rem.id} className="home-rem-item">
-                    <div className="home-rem-main">
-                      <strong>{rem.title}</strong>
-                      <span className="account-sub">{whenText}</span>
-                      {rem.sendWhatsapp && (
-                        <>
-                          <span className="tag-pill">
-                            WA:{' '}
-                            {rem.waStatus === 'sent'
-                              ? 'Terkirim'
-                              : rem.waStatus === 'failed'
-                              ? 'Gagal'
-                              : 'Siap kirim'}
-                          </span>
-                          {rem.waStatus === 'failed' && rem.waError && (
-                            <span className="account-sub" style={{ color: 'var(--status-err)' }}>
-                              {rem.waError}
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                    <div className="home-rem-btns">
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() =>
-                          onUpdateReminder(rem.id, {
-                            status: 'pending',
-                            dueAt: Date.now() + 10 * 60 * 1000,
-                            waStatus: rem.sendWhatsapp ? 'pending' : 'none',
-                          })
-                        }
-                      >
-                        Tunda 10m
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        onClick={() => onUpdateReminder(rem.id, { status: 'done' })}
-                      >
-                        Selesai
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        <section className="home-panel" aria-labelledby="home-sheets-title">
-          <div className="home-panel-head">
-            <h2 id="home-sheets-title">Lembar Terbaru &amp; Aksi Cepat</h2>
-            <button type="button" className="btn btn-sm" onClick={onOpenTemplates}>
-              <TemplateIcon size={14} />
-              <span>{TEMPLATES.length} Template</span>
-            </button>
-          </div>
-
-          <div className="home-quick-actions">
-            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenTemplates}>
-              <TemplateIcon size={14} />
-              <span>Jelajahi {TEMPLATES.length} Template</span>
-            </button>
-            <button type="button" className="btn btn-sm" onClick={onCreateDoc}>
-              <PlusIcon size={14} />
-              <span>Buat Lembar Kosong</span>
-            </button>
-            <button type="button" className="btn btn-sm" onClick={onCreateDatabase}>
-              <TableIcon size={14} />
-              <span>Buat Basis Data</span>
-            </button>
-            <button type="button" className="btn btn-sm" onClick={onLoadStarter}>
-              <DocIcon size={14} />
-              <span>Muat Panduan Singkat</span>
-            </button>
-          </div>
-
-          {recentSheets.length === 0 ? (
-            <p className="account-sub" style={{ marginTop: 12 }}>
-              Belum ada lembar catatan. Pilih Buat Lembar Kosong atau Muat Panduan Singkat.
-            </p>
-          ) : (
-            <ul className="home-sheet-list">
-              {recentSheets.map((sheet) => (
-                <li key={sheet.id}>
-                  <button
-                    type="button"
-                    className="home-sheet-btn"
-                    onClick={() => onOpenSheet(sheet.id)}
-                  >
-                    {sheet.icon ? (
-                      <span aria-hidden="true">{sheet.icon}</span>
-                    ) : sheet.kind === 'database' ? (
-                      <TableIcon size={15} />
-                    ) : (
-                      <DocIcon size={15} />
-                    )}
-                    <span>{sheet.title || 'Tanpa Judul'}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 };

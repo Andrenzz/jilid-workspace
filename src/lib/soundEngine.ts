@@ -47,6 +47,8 @@ export const NOTIFICATION_SOUND_OPTIONS: NotificationSoundOption[] = [
 ];
 
 let sharedAudioCtx: AudioContext | null = null;
+let activeAudio: HTMLAudioElement | null = null;
+let lastIntroPlayedAt = 0;
 
 function getWebAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -136,8 +138,16 @@ export async function playNotificationSound(
   if (!opt.file) return true;
 
   try {
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio.currentTime = 0;
+    }
     const audio = new Audio(opt.file);
     audio.volume = 0.85;
+    activeAudio = audio;
+    audio.onended = () => {
+      if (activeAudio === audio) activeAudio = null;
+    };
     await audio.play();
     return true;
   } catch {
@@ -145,6 +155,11 @@ export async function playNotificationSound(
   }
 }
 
-export async function playIntroSignatureSound(): Promise<boolean> {
+export async function playIntroSignatureSound(force = false): Promise<boolean> {
+  const now = Date.now();
+  if (!force && now - lastIntroPlayedAt < 2500) {
+    return true;
+  }
+  lastIntroPlayedAt = now;
   return playNotificationSound('signature');
 }

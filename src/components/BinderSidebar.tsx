@@ -7,6 +7,7 @@ import {
   CardsIcon,
   CloseIcon,
   DocIcon,
+  FriendsIcon,
   GraphIcon,
   HomeIcon,
   LockIcon,
@@ -23,12 +24,15 @@ interface BinderSidebarProps {
   sheets: Sheet[];
   activeSheetId: string | null;
   showHome: boolean;
+  activeTab?: 'home' | 'doc' | 'create' | 'friends' | 'profile';
   pendingReminderCount: number;
   hasAppUpdate: boolean;
   collapsedDesktop: boolean;
   drawerOpenMobile: boolean;
   onCloseDrawerMobile: () => void;
   onGoHome: () => void;
+  onOpenCreateTab?: () => void;
+  onOpenFriendsTab?: () => void;
   onSelectSheet: (id: string) => void;
   onCreateDoc: (parentId?: string | null) => void;
   onCreateDatabase: () => void;
@@ -49,12 +53,15 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
   sheets,
   activeSheetId,
   showHome,
+  activeTab = showHome ? 'home' : 'doc',
   pendingReminderCount,
   hasAppUpdate,
   collapsedDesktop,
   drawerOpenMobile,
   onCloseDrawerMobile,
   onGoHome,
+  onOpenCreateTab,
+  onOpenFriendsTab,
   onSelectSheet,
   onCreateDoc,
   onCreateDatabase,
@@ -258,7 +265,8 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
               <li>
                 <button
                   type="button"
-                  className={`binder-item-btn ${showHome ? 'is-active' : ''}`}
+                  data-tour="nav-home"
+                  className={`binder-item-btn ${activeTab === 'home' ? 'is-active' : ''}`}
                   onClick={() => {
                     onGoHome();
                     onCloseDrawerMobile();
@@ -266,6 +274,55 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                 >
                   <HomeIcon />
                   <span className="binder-item-title">Beranda</span>
+                </button>
+              </li>
+              {onOpenCreateTab && (
+                <li>
+                  <button
+                    type="button"
+                    data-tour="nav-create"
+                    className={`binder-item-btn ${activeTab === 'create' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      onOpenCreateTab();
+                      onCloseDrawerMobile();
+                    }}
+                  >
+                    <PlusIcon />
+                    <span className="binder-item-title">Tambah &amp; Fitur Cepat AI</span>
+                  </button>
+                </li>
+              )}
+              {onOpenFriendsTab && (
+                <li>
+                  <button
+                    type="button"
+                    data-tour="nav-friends"
+                    className={`binder-item-btn ${activeTab === 'friends' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      onOpenFriendsTab();
+                      onCloseDrawerMobile();
+                    }}
+                  >
+                    <FriendsIcon />
+                    <span className="binder-item-title">
+                      Teman, Grup &amp; Bersama
+                      {pendingFriendCount > 0 ? ` (${pendingFriendCount})` : ''}
+                    </span>
+                  </button>
+                </li>
+              )}
+              <li>
+                <button
+                  type="button"
+                  data-tour="nav-profile"
+                  className={`binder-item-btn ${activeTab === 'profile' ? 'is-active' : ''}`}
+                  onClick={() => {
+                    onOpenProfile();
+                    onCloseDrawerMobile();
+                  }}
+                >
+                  <UserProfileIcon />
+                  <span className="binder-item-title">Profil, Tampilan &amp; Suara</span>
                 </button>
               </li>
               <li>
@@ -346,22 +403,6 @@ export const BinderSidebar: React.FC<BinderSidebarProps> = ({
                 >
                   <TimerIcon />
                   <span className="binder-item-title">Timer Fokus</span>
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  className="binder-item-btn"
-                  onClick={() => {
-                    onOpenProfile();
-                    onCloseDrawerMobile();
-                  }}
-                >
-                  <UserProfileIcon />
-                  <span className="binder-item-title">
-                    Profil, Suara &amp; Teman
-                    {pendingFriendCount > 0 ? ` (${pendingFriendCount})` : ''}
-                  </span>
                 </button>
               </li>
               <li>

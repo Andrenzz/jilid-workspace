@@ -1,47 +1,62 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { playIntroSignatureSound } from '../lib/soundEngine';
 
 interface LaunchSplashProps {
   visible: boolean;
+  isAppLoading?: boolean;
   playSound: boolean;
   onFinish: () => void;
 }
 
 export const LaunchSplash: React.FC<LaunchSplashProps> = ({
   visible,
+  isAppLoading = false,
   playSound,
   onFinish,
 }) => {
+  const [minElapsed, setMinElapsed] = useState(false);
   const [closing, setClosing] = useState(false);
+  const hasPlayedRef = useRef(false);
 
   useEffect(() => {
-    if (!visible) return;
-    setClosing(false);
+    if (!visible) {
+      setMinElapsed(false);
+      setClosing(false);
+      hasPlayedRef.current = false;
+      return;
+    }
 
-    if (playSound) {
+    setMinElapsed(false);
+    setClosing(false);
+    if (playSound && !hasPlayedRef.current) {
+      hasPlayedRef.current = true;
       void playIntroSignatureSound();
     }
 
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const hideTimer = window.setTimeout(() => setClosing(true), reduced ? 160 : 1180);
-    const doneTimer = window.setTimeout(onFinish, reduced ? 280 : 1480);
+    const minMs = reduced ? 240 : 2150;
+    const t = window.setTimeout(() => setMinElapsed(true), minMs);
+    return () => window.clearTimeout(t);
+  }, [visible, playSound]);
 
-    return () => {
-      window.clearTimeout(hideTimer);
-      window.clearTimeout(doneTimer);
-    };
-  }, [visible, playSound, onFinish]);
+  useEffect(() => {
+    if (!visible || !minElapsed || isAppLoading) return;
+    setClosing(true);
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const doneTimer = window.setTimeout(onFinish, reduced ? 160 : 380);
+    return () => window.clearTimeout(doneTimer);
+  }, [visible, minElapsed, isAppLoading, onFinish]);
 
   if (!visible) return null;
 
   const handleTap = () => {
-    if (playSound) {
-      void playIntroSignatureSound();
-    }
+    if (isAppLoading) return;
     setClosing(true);
-    window.setTimeout(onFinish, 200);
+    window.setTimeout(onFinish, 220);
   };
 
   return (
@@ -53,11 +68,12 @@ export const LaunchSplash: React.FC<LaunchSplashProps> = ({
     >
       <div className="launch-splash-stage">
         <div className="launch-halo" aria-hidden="true" />
+        <div className="launch-ring" aria-hidden="true" />
         <svg
           className="launch-logo-svg"
           viewBox="0 0 88 88"
-          width="96"
-          height="96"
+          width="104"
+          height="104"
           fill="none"
           aria-hidden="true"
         >
@@ -74,7 +90,11 @@ export const LaunchSplash: React.FC<LaunchSplashProps> = ({
 
         <div className="launch-wordmark">
           <strong>Jilid</strong>
-          <span>Catatan, Wiki &amp; Ruang Kerja</span>
+          <span>Catatan, Wiki &amp; Ruang Kerja Sosial</span>
+        </div>
+
+        <div className="launch-progress-track" aria-hidden="true">
+          <div className="launch-progress-fill" />
         </div>
       </div>
     </div>

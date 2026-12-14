@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "1.8.0",
-  "buildNumber": 105,
-  "nativeApkBuild": 105,
+  "version": "2.0.0",
+  "buildNumber": 110,
+  "nativeApkBuild": 110,
   "releaseDate": "2026-12-14",
-  "changelog": "Animasi logo pembuka dan suara ciri khas Jilid, 6 pilihan suara notifikasi perangkat, profil lengkap (foto, banner, biodata), serta fitur Tambah Teman dan Catatan Publik.",
+  "changelog": "Jilid 2.0: Taskbar 5 tab dengan Home kartu visual, tombol Tambah tengah (AI & template), Teman & Obrolan Grup, Catatan Bersama, @Mention, Komentar Blok, Riwayat Versi, Embed Media/PDF, Publish to Web, kustomisasi Wallpaper/Font/Bahasa, dan tur panduan interaktif.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

@@ -1,15 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { parseEmbedUrl } from '../lib/codeHighlight';
 import { extractWikiLinks, makeId } from '../lib/markdown';
-import type { Block, BlockType, Sheet } from '../types/workspace';
+import type { Block, BlockComment, BlockType, Sheet, UserProfile } from '../types/workspace';
+import { BlockCommentsDrawer } from './BlockCommentsDrawer';
 import { GalleryBlockView, InlinePomodoroWidget, LiveClockWidget } from './NotionWidgets';
 
 interface BlockEditorProps {
   blocks: Block[];
   allSheets: Sheet[];
   focusedBlockId: string | null;
+  friendsList?: UserProfile[];
+  sheetComments?: BlockComment[];
   onFocusBlock: (id: string) => void;
   onChangeBlocks: (blocks: Block[]) => void;
   onOpenOrCreateWikiLink: (title: string) => void;
+  onAddComment?: (blockId: string, content: string) => Promise<void> | void;
+  onResolveComment?: (commentId: string, resolved: boolean) => Promise<void> | void;
+  onDeleteComment?: (commentId: string) => Promise<void> | void;
   onAnnounce: (msg: string) => void;
 }
 
@@ -23,6 +30,7 @@ const BLOCK_OPTIONS: Array<{ type: BlockType; label: string; hint: string }> = [
   { type: 'number', label: 'Daftar Bernomor', hint: '1. urut' },
   { type: 'table', label: 'Tabel Langsung', hint: 'tabel data' },
   { type: 'image', label: 'Gambar / Foto', hint: 'foto / url' },
+  { type: 'embed', label: 'Embed Media & PDF', hint: 'youtube / maps / figma / pdf' },
   { type: 'gallery', label: 'Galeri Kartu', hint: 'kartu visual' },
   { type: 'widget', label: 'Widget Jam & Fokus', hint: 'jam / 25:00' },
   { type: 'callout', label: 'Kotak Sorotan', hint: 'catatan' },
@@ -38,6 +46,7 @@ const QUICK_ADD_BUTTONS: Array<{ type: BlockType; icon: string; label: string }>
   { type: 'todo', icon: '☑', label: 'Ceklis' },
   { type: 'table', icon: '⊞', label: 'Tabel' },
   { type: 'image', icon: '🖼', label: 'Gambar' },
+  { type: 'embed', icon: '▶', label: 'Embed Media' },
   { type: 'gallery', icon: '🗂', label: 'Galeri Kartu' },
   { type: 'widget', icon: '⏱', label: 'Jam & Fokus' },
   { type: 'callout', icon: '💡', label: 'Sorotan' },
@@ -90,14 +99,22 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
   blocks,
   allSheets,
   focusedBlockId,
+  friendsList = [],
+  sheetComments = [],
   onFocusBlock,
   onChangeBlocks,
   onOpenOrCreateWikiLink,
+  onAddComment,
+  onResolveComment,
+  onDeleteComment,
   onAnnounce,
 }) => {
   const [slashBlockId, setSlashBlockId] = useState<string | null>(null);
   const [slashQuery, setSlashQuery] = useState('');
   const [slashIndex, setSlashIndex] = useState(0);
+  const [mentionBlockId, setMentionBlockId] = useState<string | null>(null);
+  const [mentionQuery, setMentionQuery] = useState('');
+  const [openCommentBlockId, setOpenCommentBlockId] = useState<string | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
@@ -160,6 +177,8 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
             ]
           : undefined,
       widgetType: type === 'widget' ? 'clock' : undefined,
+      embedUrl: type === 'embed' ? '' : undefined,
+      embedKind: type === 'embed' ? 'youtube' : undefined,
     };
 
     if (!afterId) {
@@ -229,6 +248,8 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                 ]
               : undefined,
           widgetType: type === 'widget' ? b.widgetType || 'clock' : undefined,
+          embedUrl: type === 'embed' ? b.embedUrl || '' : undefined,
+          embedKind: type === 'embed' ? b.embedKind || 'youtube' : undefined,
         };
       })
     );
@@ -238,6 +259,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     if (
       type !== 'divider' &&
       type !== 'image' &&
+      type !== 'embed' &&
       type !== 'table' &&
       type !== 'gallery' &&
       type !== 'widget'
@@ -262,13 +284,68 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
       setSlashBlockId(block.id);
       setSlashQuery(value.slice(1));
       setSlashIndex(0);
+      setMentionBlockId(null);
     } else if (slashBlockId === block.id) {
       setSlashBlockId(null);
       setSlashQuery('');
     }
 
+    const mMatch = value.match(/(?:^|\s)@([^\s@]*)$/);
+    if (mMatch && !value.startsWith('/')) {
+      setMentionBlockId(block.id);
+      setMentionQuery(mMatch[1] || '');
+    } else if (mentionBlockId === block.id) {
+      setMentionBlockId(null);
+      setMentionQuery('');
+    }
+
     updateBlock(block.id, { content: value });
   };
+
+  const applyMentionToken = (block: Block, token: string) => {
+    const nextVal = block.content.replace(/(?:^|\s)@([^\s@]*)$/, (full) => {
+      const lead = full.startsWith(' ') ? ' ' : '';
+      return `${lead}${token} `;
+    });
+    updateBlock(block.id, { content: nextVal });
+    setMentionBlockId(null);
+    setMentionQuery('');
+    focusEditor(block.id);
+  };
+
+  const todayLabel = new Date().toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+  });
+  const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+  });
+
+  const mentionOptions = (() => {
+    const q = mentionQuery.trim().toLowerCase();
+    const list: Array<{ label: string; kind: string; token: string }> = [
+      { label: `Hari Ini (${todayLabel})`, kind: 'Tanggal', token: `@[Tanggal:Hari Ini (${todayLabel})]` },
+      { label: `Besok (${tomorrow})`, kind: 'Tanggal', token: `@[Tanggal:Besok (${tomorrow})]` },
+      ...allSheets
+        .filter((s) => s.deletedAt === null)
+        .slice(0, 8)
+        .map((s) => ({
+          label: s.title || 'Tanpa Judul',
+          kind: 'Halaman',
+          token: `@[Halaman:${s.title || 'Tanpa Judul'}]`,
+        })),
+      ...friendsList.slice(0, 6).map((f) => ({
+        label: `${f.displayName} (@${f.username})`,
+        kind: 'Teman',
+        token: `@[Teman:${f.displayName}]`,
+      })),
+    ];
+    if (!q) return list.slice(0, 8);
+    return list
+      .filter((item) => item.label.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q))
+      .slice(0, 8);
+  })();
 
   const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, block: Block) => {
     if (slashBlockId === block.id && filteredSlash.length > 0) {
@@ -341,6 +418,8 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
 
           const isFocused = focusedBlockId === block.id;
           const wikiLinks = extractWikiLinks(block.content);
+          const blockComments = sheetComments.filter((c) => c.blockId === block.id);
+          const commentsOpen = openCommentBlockId === block.id;
 
           const textClass = [
             'block-textarea',
@@ -434,6 +513,17 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                 </button>
                 <button
                   type="button"
+                  className={`btn btn-sm ${commentsOpen ? 'btn-primary' : ''}`}
+                  aria-label="Diskusi blok"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenCommentBlockId(commentsOpen ? null : block.id);
+                  }}
+                >
+                  Komentar{blockComments.length > 0 ? ` (${blockComments.length})` : ''}
+                </button>
+                <button
+                  type="button"
                   className="btn btn-sm btn-danger"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -472,6 +562,59 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                   editable
                   onChange={(nextItems) => updateBlock(block.id, { galleryItems: nextItems })}
                 />
+              ) : block.type === 'embed' ? (
+                <div className="block-image-editor">
+                  <div className="block-image-inputs">
+                    <input
+                      type="url"
+                      className="field-control"
+                      value={block.embedUrl || ''}
+                      aria-label="Tautan YouTube, Google Maps, Figma, atau PDF"
+                      placeholder="Tempel link YouTube, Google Maps, Figma, atau PDF..."
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const parsed = parseEmbedUrl(val);
+                        updateBlock(block.id, { embedUrl: val, embedKind: parsed.kind });
+                      }}
+                    />
+                    <label className="btn btn-sm block-upload-btn">
+                      <span>Pilih PDF</span>
+                      <input
+                        type="file"
+                        accept="application/pdf"
+                        hidden
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            updateBlock(block.id, {
+                              embedUrl: String(reader.result || ''),
+                              embedKind: 'pdf',
+                              content: block.content || f.name,
+                            });
+                          };
+                          reader.readAsDataURL(f);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {block.embedUrl && (() => {
+                    const parsed = parseEmbedUrl(block.embedUrl);
+                    return parsed.isValid ? (
+                      <div className="read-embed-box">
+                        <div className="read-embed-label">{parsed.label}</div>
+                        <iframe
+                          src={parsed.embedUrl}
+                          title={parsed.label}
+                          className="read-embed-frame"
+                          allowFullScreen
+                          loading="lazy"
+                        />
+                      </div>
+                    ) : null;
+                  })()}
+                </div>
               ) : block.type === 'image' ? (
                 <div className="block-image-editor">
                   <div className="block-image-inputs">
@@ -795,6 +938,36 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
                     );
                   })}
                 </div>
+              )}
+
+              {mentionBlockId === block.id && mentionOptions.length > 0 && (
+                <div className="slash-menu" role="listbox" aria-label="Mention halaman, tanggal, atau teman">
+                  <p className="slash-menu-title">Mention (@ Halaman · Tanggal · Teman)</p>
+                  <ul className="slash-menu-list">
+                    {mentionOptions.map((opt) => (
+                      <li key={opt.token}>
+                        <button
+                          type="button"
+                          className="slash-option"
+                          onClick={() => applyMentionToken(block, opt.token)}
+                        >
+                          <span>{opt.label}</span>
+                          <span className="slash-hint">{opt.kind}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {onAddComment && onResolveComment && onDeleteComment && (
+                <BlockCommentsDrawer
+                  comments={blockComments}
+                  open={commentsOpen}
+                  onAdd={(txt) => onAddComment(block.id, txt)}
+                  onResolve={onResolveComment}
+                  onDelete={onDeleteComment}
+                />
               )}
 
               {slashBlockId === block.id && (

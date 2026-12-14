@@ -5,9 +5,12 @@ import { AuthGateView } from './components/AuthGateView';
 import { BinderSidebar } from './components/BinderSidebar';
 import { BlockEditor } from './components/BlockEditor';
 import { CommandPalette } from './components/CommandPalette';
+import { CreateHubView } from './components/CreateHubView';
 import { DatabaseView } from './components/DatabaseView';
 import { FlashcardModal } from './components/FlashcardModal';
 import { FocusTimerModal } from './components/FocusTimerModal';
+import { FriendsChatView } from './components/FriendsChatView';
+import { GuidedTourOverlay } from './components/GuidedTourOverlay';
 import { HomeDashboard } from './components/HomeDashboard';
 import { InspectorPanel } from './components/InspectorPanel';
 import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
@@ -15,11 +18,13 @@ import { LaunchSplash } from './components/LaunchSplash';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import {
-  ProfileSocialModal,
-  type ProfileSocialTab,
-} from './components/ProfileSocialModal';
+  ProfileSettingsView,
+  type ProfileSettingsSubTab,
+} from './components/ProfileSettingsView';
+import { PublicWebPageView } from './components/PublicWebPageView';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
 import { QuickReminderModal } from './components/QuickReminderModal';
+import { ShareSheetModal } from './components/ShareSheetModal';
 import { SheetHeader } from './components/SheetHeader';
 import { LockSetupModal, SheetLockView } from './components/SheetLockView';
 import { SheetViewMode } from './components/SheetViewMode';
@@ -67,25 +72,33 @@ import {
 import {
   getSupabase,
   isSupabaseEnabled,
+  sbAddSheetComment,
   sbCreateReminder,
   sbDeleteReminder,
+  sbDeleteSheetComment,
   sbGetMyProfile,
+  sbGetProfilesByIds,
   sbGetSession,
   sbGetWaSettings,
   sbHandleNativeAuthCallbackUrl,
   sbInvokeWhatsappDispatch,
+  sbListCollaborators,
   sbListFriendships,
   sbListReminders,
+  sbListSharedSheetsWithMe,
+  sbListSheetComments,
   sbLogin,
   sbLoginGoogle,
   sbLogout,
   sbPullSheets,
   sbPushSheets,
   sbRegister,
+  sbResolveSheetComment,
   sbSaveMyProfile,
   sbSaveWaSettings,
   sbSubscribeRealtime,
   sbUpdateReminder,
+  sbUpdateSharedSheet,
 } from './lib/supabaseClient';
 import {
   buildWsUrl,
@@ -109,14 +122,17 @@ import {
 } from './lib/syncClient';
 import { instantiateTemplate, type WorkspaceTemplate } from './lib/templates';
 import type {
+  AppPreferences,
+  AppVersionInfo,
   AuthSession,
   AuthUser,
-  AppVersionInfo,
   Block,
+  BlockComment,
   BlockType,
   DbColumn,
   DbRow,
   FlashcardReviewState,
+  MainTabId,
   NotificationSoundId,
   ReminderItem,
   ReminderRepeat,
@@ -154,8 +170,30 @@ export const App: React.FC = () => {
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [lockModalOpen, setLockModalOpen] = useState(false);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [profileInitialTab, setProfileInitialTab] = useState<ProfileSocialTab>('profile');
+  const [shareModalMode, setShareModalMode] = useState<'share' | 'history' | null>(null);
+  const [activeTab, setActiveTab] = useState<MainTabId>('home');
+  const [profileSubTab, setProfileSubTab] = useState<ProfileSettingsSubTab>('profile');
+  const [guidedTourOpen, setGuidedTourOpen] = useState(false);
+  const [publicSlugRoute, setPublicSlugRoute] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    if (window.location.pathname.startsWith('/p/')) {
+      return decodeURIComponent(window.location.pathname.slice(3).replace(/\/+$/, ''));
+    }
+    return new URLSearchParams(window.location.search).get('pub') || '';
+  });
+  const [appPrefs, setAppPrefs] = useState<AppPreferences>({
+    language: 'id',
+    fontFamily: 'editorial',
+    fontSize: 'md',
+    accent: 'terracotta',
+    wallpaperId: 'none',
+    wallpaperUrl: '',
+    tourDone: false,
+  });
+  const [sharedSheets, setSharedSheets] = useState<Sheet[]>([]);
+  const [friendsList, setFriendsList] = useState<UserProfile[]>([]);
+  const [sheetComments, setSheetComments] = useState<BlockComment[]>([]);
+  const [activeCollabCount, setActiveCollabCount] = useState(0);
   const [launchSplashOpen, setLaunchSplashOpen] = useState(true);
   const [notifSound, setNotifSound] = useState<NotificationSoundId>('signature');
   const [introSoundEnabled, setIntroSoundEnabled] = useState(true);
@@ -177,7 +215,10 @@ export const App: React.FC = () => {
   });
 
   const [guestMode, setGuestMode] = useState(false);
-  const [showHome, setShowHome] = useState(true);
+  const showHome = activeTab === 'home';
+  const setShowHome = useCallback((v: boolean) => {
+    setActiveTab(v ? 'home' : 'doc');
+  }, []);
   const [isEditingSheet, setIsEditingSheet] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
@@ -240,12 +281,22 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    const root = document.documentElement;
+    root.setAttribute('data-theme', theme);
+    root.setAttribute('data-font', appPrefs.fontFamily || 'editorial');
+    root.setAttribute('data-text-size', appPrefs.fontSize || 'md');
+    root.setAttribute('data-accent', appPrefs.accent || 'terracotta');
+    root.setAttribute('data-wallpaper', appPrefs.wallpaperId || 'none');
+    if (appPrefs.wallpaperUrl) {
+      root.style.setProperty('--custom-wallpaper', `url("${appPrefs.wallpaperUrl}")`);
+    } else {
+      root.style.removeProperty('--custom-wallpaper');
+    }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', theme === 'dark' ? '#161412' : '#F6F1E9');
     }
-  }, [theme]);
+  }, [theme, appPrefs]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -277,6 +328,7 @@ export const App: React.FC = () => {
           storedNotifSound,
           storedIntroSound,
           storedProfile,
+          storedPrefs,
         ] = await Promise.all([
           getAllSheets(),
           getKv<ThemeMode>('theme', 'light'),
@@ -294,6 +346,7 @@ export const App: React.FC = () => {
           getKv<NotificationSoundId>('notifSound', 'signature'),
           getKv<boolean>('introSoundEnabled', true),
           getKv<UserProfile | null>('userProfile', null),
+          getKv<Partial<AppPreferences> | null>('appPrefs', null),
         ]);
 
         if (cancelled) return;
@@ -357,6 +410,7 @@ export const App: React.FC = () => {
         if (storedNotifSound) setNotifSound(storedNotifSound);
         if (typeof storedIntroSound === 'boolean') setIntroSoundEnabled(storedIntroSound);
         if (storedProfile) setLocalProfileDraft(storedProfile);
+        if (storedPrefs) setAppPrefs((prev) => ({ ...prev, ...storedPrefs }));
         setDeviceId(resolvedDeviceId);
         setPendingIds(storedPending);
         setLastSyncAt(storedLastSync);
@@ -687,12 +741,23 @@ export const App: React.FC = () => {
       .catch(() => {});
 
     sbListFriendships(user.id)
-      .then((rels) => {
+      .then(async (rels) => {
         if (cancelled) return;
         const incoming = rels.filter(
           (r) => r.status === 'pending' && r.addresseeId === user.id
         ).length;
         setPendingFriendCount(incoming);
+        const acceptedIds = rels
+          .filter((r) => r.status === 'accepted')
+          .map((r) => (r.requesterId === user.id ? r.addresseeId : r.requesterId));
+        const peers = await sbGetProfilesByIds(acceptedIds).catch(() => []);
+        if (!cancelled) setFriendsList(peers);
+      })
+      .catch(() => {});
+
+    sbListSharedSheetsWithMe(user.id)
+      .then((list) => {
+        if (!cancelled) setSharedSheets(list);
       })
       .catch(() => {});
 
@@ -990,6 +1055,13 @@ export const App: React.FC = () => {
 
   const persistSheetUpdate = useCallback(
     async (updated: Sheet) => {
+      if (updated.sharedRole) {
+        setSharedSheets((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        if (updated.sharedRole === 'editor' && isSupabaseEnabled()) {
+          await sbUpdateSharedSheet(updated).catch(() => {});
+        }
+        return;
+      }
       setSheets((prev) => {
         const exists = prev.some((s) => s.id === updated.id);
         return exists ? prev.map((s) => (s.id === updated.id ? updated : s)) : [updated, ...prev];
@@ -1001,8 +1073,11 @@ export const App: React.FC = () => {
   );
 
   const rawActiveSheet = useMemo(
-    () => sheets.find((s) => s.id === activeSheetId) || null,
-    [sheets, activeSheetId]
+    () =>
+      sheets.find((s) => s.id === activeSheetId) ||
+      sharedSheets.find((s) => s.id === activeSheetId) ||
+      null,
+    [sheets, sharedSheets, activeSheetId]
   );
 
   const isLockedInView = Boolean(
@@ -1114,12 +1189,12 @@ export const App: React.FC = () => {
     await handleUpdateActiveSheet({ database: { columns, rows } });
   };
 
-  const handleSaveSnapshot = async () => {
+  const handleSaveSnapshot = async (customLabel?: string) => {
     if (!activeSheet || isLockedInView) return;
     const currentSnaps = activeSheet.snapshots || [];
     const snap: SheetSnapshot = {
       id: makeId('snap'),
-      label: `Versi ${currentSnaps.length + 1}`,
+      label: (customLabel || '').trim() || `Versi ${currentSnaps.length + 1}`,
       createdAt: Date.now(),
       title: activeSheet.title,
       blocks: activeSheet.blocks.map((b) => ({ ...b })),
@@ -1129,8 +1204,13 @@ export const App: React.FC = () => {
     announce(`${snap.label} disimpan.`);
   };
 
-  const handleRestoreSnapshot = async (snapshot: SheetSnapshot) => {
+  const handleRestoreSnapshot = async (snapshotOrId: SheetSnapshot | string) => {
     if (!activeSheet || isLockedInView) return;
+    const snapshot =
+      typeof snapshotOrId === 'string'
+        ? (activeSheet.snapshots || []).find((s) => s.id === snapshotOrId)
+        : snapshotOrId;
+    if (!snapshot) return;
     const safetySnap: SheetSnapshot = {
       id: makeId('snap'),
       label: `Cadangan sebelum pulih (${(activeSheet.snapshots || []).length + 1})`,
@@ -1782,14 +1862,111 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleFinishOnboarding = async (loadStarter = false) => {
+  useEffect(() => {
+    const sid = activeSheet?.id;
+    if (!sid || !sessionRef.current || !isSupabaseEnabled()) {
+      setSheetComments([]);
+      setActiveCollabCount(0);
+      return;
+    }
+    let cancelled = false;
+    sbListSheetComments(sid)
+      .then((rows) => {
+        if (!cancelled) setSheetComments(rows);
+      })
+      .catch(() => {});
+    sbListCollaborators(sid)
+      .then((cols) => {
+        if (!cancelled) setActiveCollabCount(cols.length);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSheet?.id, session?.user.id]);
+
+  const handleAddBlockComment = async (blockId: string, content: string) => {
+    if (!activeSheet) return;
+    const sess = sessionRef.current;
+    if (sess && isSupabaseEnabled()) {
+      const created = await sbAddSheetComment({
+        sheetId: activeSheet.id,
+        blockId,
+        authorId: sess.user.id,
+        authorName: localProfileDraft.displayName || sess.user.name,
+        authorAvatar: localProfileDraft.avatarUrl || '',
+        content,
+      });
+      setSheetComments((prev) => [...prev, created]);
+      return;
+    }
+    const localComment: BlockComment = {
+      id: makeId('cmt'),
+      sheetId: activeSheet.id,
+      blockId,
+      authorId: 'local',
+      authorName: localProfileDraft.displayName || 'Anda',
+      content,
+      resolved: false,
+      createdAt: Date.now(),
+    };
+    const nextBlocks = activeSheet.blocks.map((b) =>
+      b.id === blockId ? { ...b, comments: [...(b.comments || []), localComment] } : b
+    );
+    await handleChangeBlocks(nextBlocks);
+  };
+
+  const handleResolveBlockComment = async (commentId: string, resolved: boolean) => {
+    if (sessionRef.current && isSupabaseEnabled()) {
+      await sbResolveSheetComment(commentId, resolved);
+      setSheetComments((prev) =>
+        prev.map((c) => (c.id === commentId ? { ...c, resolved } : c))
+      );
+      return;
+    }
+    if (!activeSheet) return;
+    const nextBlocks = activeSheet.blocks.map((b) => ({
+      ...b,
+      comments: (b.comments || []).map((c) => (c.id === commentId ? { ...c, resolved } : c)),
+    }));
+    await handleChangeBlocks(nextBlocks);
+  };
+
+  const handleDeleteBlockComment = async (commentId: string) => {
+    if (sessionRef.current && isSupabaseEnabled()) {
+      await sbDeleteSheetComment(commentId);
+      setSheetComments((prev) => prev.filter((c) => c.id !== commentId));
+      return;
+    }
+    if (!activeSheet) return;
+    const nextBlocks = activeSheet.blocks.map((b) => ({
+      ...b,
+      comments: (b.comments || []).filter((c) => c.id !== commentId),
+    }));
+    await handleChangeBlocks(nextBlocks);
+  };
+
+  const handleUpdatePrefs = useCallback((patch: Partial<AppPreferences>) => {
+    setAppPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      void setKv('appPrefs', next);
+      return next;
+    });
+  }, []);
+
+  const handleFinishOnboarding = async (
+    arg?: boolean | { loadStarter?: boolean; startTour?: boolean }
+  ) => {
+    const opts = typeof arg === 'boolean' ? { loadStarter: arg, startTour: false } : arg || {};
     setOnboardingDone(true);
     await setKv('onboardingDone', true);
     setOnboardingOpen(false);
-    if (loadStarter) {
+    if (opts.loadStarter) {
       await handleLoadStarter();
-    } else {
-      setShowHome(true);
+    }
+    setActiveTab('home');
+    if (opts.startTour) {
+      window.setTimeout(() => setGuidedTourOpen(true), 240);
     }
   };
 
@@ -1803,60 +1980,57 @@ export const App: React.FC = () => {
 
   const pendingReminderCount = reminders.filter((r) => r.status !== 'done').length;
 
-  const showDatabaseViews =
-    activeSheet !== null &&
-    (activeSheet.kind === 'database' || activeSheet.database.rows.length > 0);
+  const showDatabaseViews = activeSheet !== null && activeSheet.kind === 'database';
   const effectiveView: SheetView =
     showDatabaseViews && activeSheet ? activeSheet.activeView : 'doc';
 
   const isWideCanvas =
+    activeTab === 'doc' &&
     activeSheet !== null &&
     !isLockedInView &&
     (effectiveView === 'table' ||
       effectiveView === 'board' ||
       effectiveView === 'calendar');
 
-  if (loading) {
-    return (
-      <div className="auth-gate">
-        <main id="main-content" className="auth-gate-main" tabIndex={-1}>
-          <section className="empty-studio" aria-busy="true">
-            <h1>Memuat ruang kerja lokal...</h1>
-            <p>Membaca lembar catatan dan basis data dari penyimpanan perangkat.</p>
-          </section>
-        </main>
-      </div>
-    );
-  }
+  const mergedBlockComments: BlockComment[] = useMemo(() => {
+    const localComments = (activeSheet?.blocks || []).flatMap((b) => b.comments || []);
+    return [...localComments, ...sheetComments];
+  }, [activeSheet, sheetComments]);
 
-  if (loadError) {
-    return (
-      <div className="auth-gate">
-        <main id="main-content" className="auth-gate-main" tabIndex={-1}>
-          <section className="empty-studio" role="alert">
-            <h1>Penyimpanan lokal gagal dibuka</h1>
-            <p>{loadError}</p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => window.location.reload()}
-            >
-              Muat Ulang Aplikasi
-            </button>
-          </section>
-        </main>
-      </div>
-    );
-  }
+  return (
+    <>
+      <LaunchSplash
+        visible={launchSplashOpen || loading}
+        isAppLoading={loading}
+        playSound={introSoundEnabled}
+        onFinish={() => setLaunchSplashOpen(false)}
+      />
 
-  if (!session && !guestMode) {
-    return (
-      <>
-        <LaunchSplash
-          visible={launchSplashOpen}
-          playSound={introSoundEnabled}
-          onFinish={() => setLaunchSplashOpen(false)}
+      {publicSlugRoute ? (
+        <PublicWebPageView
+          slug={publicSlugRoute}
+          onExitToApp={() => {
+            setPublicSlugRoute('');
+            window.history.replaceState({}, '', '/');
+          }}
         />
+      ) : loadError ? (
+        <div className="auth-gate">
+          <main id="main-content" className="auth-gate-main" tabIndex={-1}>
+            <section className="empty-studio" role="alert">
+              <h1>Penyimpanan lokal gagal dibuka</h1>
+              <p>{loadError}</p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => window.location.reload()}
+              >
+                Muat Ulang Aplikasi
+              </button>
+            </section>
+          </main>
+        </div>
+      ) : loading ? null : !session && !guestMode ? (
         <AuthGateView
           serverUrl={serverUrl}
           theme={theme}
@@ -1865,75 +2039,398 @@ export const App: React.FC = () => {
           onRegister={handleRegister}
           onContinueLocal={handleContinueLocal}
         />
-      </>
-    );
-  }
-
-  return (
-    <div className="app-shell">
-      <LaunchSplash
-        visible={launchSplashOpen}
-        playSound={introSoundEnabled}
-        onFinish={() => setLaunchSplashOpen(false)}
-      />
-      <a href="#main-content" className="skip-link">
-        Lewati ke isi utama
-      </a>
-
-      {!zenMode ? (
-        <TopBar
-          railOpen={isCompactViewport ? drawerOpenMobile : !railCollapsedDesktop}
-          onToggleRail={handleToggleRail}
-          onGoHome={() => setShowHome(true)}
-          inspectorOpen={inspectorOpen}
-          onToggleInspector={() => setInspectorOpen((v) => !v)}
-          onOpenSearch={() => setPaletteOpen(true)}
-          onOpenTemplates={() => setTemplateModalOpen(true)}
-          onOpenReminders={() => setReminderModalOpen(true)}
-          pendingReminderCount={pendingReminderCount}
-          onOpenFocus={() => setFocusModalOpen(true)}
-          onOpenSync={() => setSyncModalOpen(true)}
-          syncStatus={syncStatus}
-          pendingCount={pendingIds.length}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onOpenProfile={() => {
-            setProfileInitialTab('profile');
-            setProfileModalOpen(true);
-          }}
-          profileName={localProfileDraft.displayName || session?.user.name || 'Jilid'}
-          profileAvatarUrl={localProfileDraft.avatarUrl || session?.user.avatarUrl || ''}
-          pendingFriendCount={pendingFriendCount}
-        />
       ) : (
-        <div className="zen-exit-bar">
-          <button type="button" className="btn btn-sm" onClick={() => setFocusModalOpen(true)}>
-            Timer Fokus
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setZenMode(false)}>
-            Keluar Mode Sunyi
-          </button>
-        </div>
-      )}
+        <div className="app-shell">
+          <a href="#main-content" className="skip-link">
+            Lewati ke isi utama
+          </a>
 
-      <div
-        className={`desk-layout ${railCollapsedDesktop ? 'is-rail-collapsed' : ''} ${
-          inspectorOpen && activeSheet && !isLockedInView ? 'has-inspector' : ''
-        } ${zenMode ? 'is-zen-mode' : ''}`}
-      >
-        {!zenMode && (
-          <BinderSidebar
+          {!zenMode ? (
+            <TopBar
+              railOpen={isCompactViewport ? drawerOpenMobile : !railCollapsedDesktop}
+              onToggleRail={handleToggleRail}
+              onGoHome={() => setActiveTab('home')}
+              inspectorOpen={inspectorOpen}
+              onToggleInspector={() => setInspectorOpen((v) => !v)}
+              onOpenSearch={() => setPaletteOpen(true)}
+              onOpenTemplates={() => setTemplateModalOpen(true)}
+              onOpenReminders={() => setReminderModalOpen(true)}
+              pendingReminderCount={pendingReminderCount}
+              onOpenFocus={() => setFocusModalOpen(true)}
+              onOpenSync={() => setSyncModalOpen(true)}
+              syncStatus={syncStatus}
+              pendingCount={pendingIds.length}
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
+              onOpenProfile={() => {
+                setProfileSubTab('profile');
+                setActiveTab('profile');
+              }}
+              onOpenSettings={() => {
+                setProfileSubTab('appearance');
+                setActiveTab('profile');
+              }}
+              profileName={localProfileDraft.displayName || session?.user.name || 'Jilid'}
+              profileAvatarUrl={localProfileDraft.avatarUrl || session?.user.avatarUrl || ''}
+              pendingFriendCount={pendingFriendCount}
+            />
+          ) : (
+            <div className="zen-exit-bar">
+              <button type="button" className="btn btn-sm" onClick={() => setFocusModalOpen(true)}>
+                Timer Fokus
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setZenMode(false)}>
+                Keluar Mode Sunyi
+              </button>
+            </div>
+          )}
+
+          <div
+            className={`desk-layout ${railCollapsedDesktop ? 'is-rail-collapsed' : ''} ${
+              inspectorOpen && activeTab === 'doc' && activeSheet && !isLockedInView ? 'has-inspector' : ''
+            } ${zenMode ? 'is-zen-mode' : ''}`}
+          >
+            {!zenMode && (
+              <BinderSidebar
+                sheets={sheets}
+                activeSheetId={activeSheetId}
+                showHome={showHome}
+                activeTab={activeTab}
+                pendingReminderCount={pendingReminderCount}
+                hasAppUpdate={hasAppUpdate}
+                collapsedDesktop={railCollapsedDesktop}
+                drawerOpenMobile={drawerOpenMobile}
+                onCloseDrawerMobile={() => setDrawerOpenMobile(false)}
+                onGoHome={() => setActiveTab('home')}
+                onOpenCreateTab={() => setActiveTab('create')}
+                onOpenFriendsTab={() => setActiveTab('friends')}
+                onSelectSheet={handleSelectAndOpenSheet}
+                onCreateDoc={(parentId) => handleCreateDoc(parentId ?? null)}
+                onCreateDatabase={handleCreateDatabase}
+                onOpenTemplates={() => setTemplateModalOpen(true)}
+                onOpenQuickCapture={() => setCaptureModalOpen(true)}
+                onOpenReminders={() => setReminderModalOpen(true)}
+                onOpenGraph={() => setGraphModalOpen(true)}
+                onOpenFlashcards={() => setFlashcardModalOpen(true)}
+                onOpenFocus={() => setFocusModalOpen(true)}
+                onOpenUpdates={() => setUpdateModalOpen(true)}
+                onOpenProfile={() => {
+                  setProfileSubTab('profile');
+                  setActiveTab('profile');
+                }}
+                pendingFriendCount={pendingFriendCount}
+                onExportJson={handleExportJson}
+                onImportFiles={handleImportFiles}
+              />
+            )}
+
+            <main
+              id="main-content"
+              className={`folio-main ${
+                activeTab === 'doc' && activeSheet && !isLockedInView && activeSheet.pageBg
+                  ? `page-bg--${activeSheet.pageBg}`
+                  : ''
+              }`}
+              tabIndex={-1}
+            >
+              <div className={`folio-container ${isWideCanvas ? 'is-wide' : ''}`}>
+                {hasAppUpdate && !dismissedUpdateBanner && (
+                  <div className="update-banner" role="region" aria-label="Pembaruan tersedia">
+                    <span>
+                      {needsNativeUpdate && latestRemoteVer
+                        ? `Pembaruan aplikasi v${latestRemoteVer.version} siap diunduh dan dipasang langsung dari dalam aplikasi.`
+                        : 'Pembaruan aplikasi Jilid tersedia tanpa perlu menghapus data.'}
+                    </span>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => {
+                          if (needsNativeUpdate) {
+                            setUpdateModalOpen(true);
+                          } else {
+                            applySwUpdateAndReload();
+                          }
+                        }}
+                      >
+                        {needsNativeUpdate ? 'Perbarui Aplikasi Otomatis' : 'Perbarui Sekarang'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setUpdateModalOpen(true)}
+                      >
+                        Detail
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setDismissedUpdateBanner(true)}
+                      >
+                        Nanti
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {dueAlert && (
+                  <div className="due-banner" role="alert">
+                    <div>
+                      <strong>Pengingat Jatuh Tempo: {dueAlert.reminder.title}</strong>
+                      {dueAlert.reminder.notes && (
+                        <div className="account-sub">{dueAlert.reminder.notes}</div>
+                      )}
+                      {dueAlert.waText && <div className="account-sub">{dueAlert.waText}</div>}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() =>
+                          handleUpdateReminder(dueAlert.reminder.id, {
+                            status: 'pending',
+                            dueAt: Date.now() + 10 * 60 * 1000,
+                            waStatus: dueAlert.reminder.sendWhatsapp ? 'pending' : 'none',
+                          })
+                        }
+                      >
+                        Tunda 10m
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => handleUpdateReminder(dueAlert.reminder.id, { status: 'done' })}
+                      >
+                        Tandai Selesai
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setDueAlert(null)}
+                      >
+                        Tutup
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'home' ? (
+                  <HomeDashboard
+                    language={appPrefs.language}
+                    userName={localProfileDraft.displayName || session?.user.name || null}
+                    sheets={sheets}
+                    sharedSheets={sharedSheets}
+                    onOpenSheet={handleSelectAndOpenSheet}
+                    onGoCreateTab={() => setActiveTab('create')}
+                    onLoadStarter={handleLoadStarter}
+                  />
+                ) : activeTab === 'create' ? (
+                  <CreateHubView
+                    language={appPrefs.language}
+                    waTargetPhone={waTargetPhone}
+                    reminders={reminders}
+                    onSaveQuickWaPhone={handleSaveQuickWaPhone}
+                    onCreateReminder={handleCreateReminder}
+                    onUpdateReminder={handleUpdateReminder}
+                    onQuickAiNote={handleQuickAiNote}
+                    onCreateDoc={() => handleCreateDoc(null)}
+                    onCreateDatabase={handleCreateDatabase}
+                    onUseTemplate={handleUseTemplate}
+                    onOpenAllTemplates={() => setTemplateModalOpen(true)}
+                    onOpenReminders={() => setReminderModalOpen(true)}
+                    onOpenQuickCapture={() => setCaptureModalOpen(true)}
+                  />
+                ) : activeTab === 'friends' ? (
+                  <FriendsChatView
+                    language={appPrefs.language}
+                    user={session?.user || null}
+                    sharedSheets={sharedSheets}
+                    initialSubTab="friends"
+                    onOpenSheet={handleSelectAndOpenSheet}
+                    onClonePublicSheet={(pubSheet, authorName) => {
+                      void handleClonePublicSheet(pubSheet, authorName);
+                    }}
+                    onOpenSync={() => setSyncModalOpen(true)}
+                    onPendingFriendsCountChange={setPendingFriendCount}
+                  />
+                ) : activeTab === 'profile' ? (
+                  <ProfileSettingsView
+                    user={session?.user || null}
+                    profile={localProfileDraft}
+                    sheets={sheets}
+                    theme={theme}
+                    prefs={appPrefs}
+                    notifSound={notifSound}
+                    introSoundEnabled={introSoundEnabled}
+                    initialSubTab={profileSubTab}
+                    onSaveProfile={handleSaveProfile}
+                    onUpdatePrefs={handleUpdatePrefs}
+                    onToggleTheme={handleToggleTheme}
+                    onChangeNotifSound={handleChangeNotifSound}
+                    onChangeIntroSoundEnabled={handleChangeIntroSoundEnabled}
+                    onReplayIntro={() => setLaunchSplashOpen(true)}
+                    onStartGuidedTour={() => {
+                      setActiveTab('home');
+                      setGuidedTourOpen(true);
+                    }}
+                    onOpenSheet={handleSelectAndOpenSheet}
+                    onToggleSheetPublic={(id, isPublic) => {
+                      void handleToggleSheetPublic(id, isPublic);
+                    }}
+                    onOpenReminders={() => setReminderModalOpen(true)}
+                    onOpenSync={() => setSyncModalOpen(true)}
+                    onOpenUpdates={() => setUpdateModalOpen(true)}
+                  />
+                ) : !activeSheet ? (
+                  <HomeDashboard
+                    language={appPrefs.language}
+                    userName={localProfileDraft.displayName || session?.user.name || null}
+                    sheets={sheets}
+                    sharedSheets={sharedSheets}
+                    onOpenSheet={handleSelectAndOpenSheet}
+                    onGoCreateTab={() => setActiveTab('create')}
+                    onLoadStarter={handleLoadStarter}
+                  />
+                ) : isLockedInView ? (
+                  <SheetLockView title={activeSheet.title} onUnlock={handleUnlockActiveSheet} />
+                ) : (
+                  <>
+                    {activeSheet.deletedAt !== null && (
+                      <div className="trash-banner" role="region" aria-label="Pemberitahuan tempat sampah">
+                        <span>Lembar ini berada di Tempat Sampah.</span>
+                        <div className="trash-banner-actions">
+                          <button type="button" className="btn btn-sm" onClick={handleRestoreSheet}>
+                            Pulihkan Lembar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={handlePermanentDelete}
+                          >
+                            Hapus Permanen
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div key={activeSheet.id} className="sheet-enter">
+                      <SheetHeader
+                        sheet={activeSheet}
+                        allSheets={sheets}
+                        hasEncryption={Boolean(activeSheet.locked)}
+                        isEditing={isEditingSheet}
+                        onToggleEdit={() => setIsEditingSheet((v) => !v)}
+                        onSelectSheet={handleSelectAndOpenSheet}
+                        onUpdateSheet={handleUpdateActiveSheet}
+                        onDuplicate={handleDuplicateActive}
+                        onExportMarkdown={() => {
+                          downloadTextFile(
+                            `${(activeSheet.title || 'lembar').replace(/[^\w-]+/g, '_')}.md`,
+                            sheetToMarkdown(activeSheet)
+                          );
+                          announce('Berkas Markdown diunduh.');
+                        }}
+                        onMoveToTrash={handleMoveToTrash}
+                        onOpenLockModal={() => setLockModalOpen(true)}
+                        onLockNow={handleLockNow}
+                        onOpenShareModal={() => setShareModalMode('share')}
+                        onOpenVersionHistory={() => setShareModalMode('history')}
+                        collaboratorCount={activeCollabCount}
+                      />
+
+                      {effectiveView === 'doc' ? (
+                        isEditingSheet && activeSheet.sharedRole !== 'viewer' ? (
+                          <BlockEditor
+                            blocks={activeSheet.blocks}
+                            allSheets={sheets}
+                            focusedBlockId={focusedBlockId}
+                            friendsList={friendsList}
+                            sheetComments={mergedBlockComments}
+                            onFocusBlock={setFocusedBlockId}
+                            onChangeBlocks={handleChangeBlocks}
+                            onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
+                            onAddComment={handleAddBlockComment}
+                            onResolveComment={handleResolveBlockComment}
+                            onDeleteComment={handleDeleteBlockComment}
+                            onAnnounce={announce}
+                          />
+                        ) : (
+                          <SheetViewMode
+                            sheet={activeSheet}
+                            allSheets={sheets}
+                            sheetComments={mergedBlockComments}
+                            onChangeBlocks={handleChangeBlocks}
+                            onEnterEdit={() => {
+                              if (activeSheet.sharedRole === 'viewer') {
+                                announce('Anda memiliki akses hanya baca pada catatan ini.');
+                                return;
+                              }
+                              setIsEditingSheet(true);
+                            }}
+                            onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
+                            onSwitchView={(view) => handleUpdateActiveSheet({ activeView: view })}
+                            onAddComment={handleAddBlockComment}
+                            onResolveComment={handleResolveBlockComment}
+                            onDeleteComment={handleDeleteBlockComment}
+                            onAnnounce={announce}
+                          />
+                        )
+                      ) : (
+                        <DatabaseView sheet={activeSheet} onUpdateDatabase={handleUpdateDatabase} />
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </main>
+
+            {!zenMode && activeTab === 'doc' && inspectorOpen && activeSheet && !isLockedInView && (
+              <InspectorPanel
+                sheet={activeSheet}
+                allSheets={sheets}
+                isEncrypted={Boolean(activeSheet.locked)}
+                onSelectSheet={(id) => setActiveSheetId(id)}
+                onCreateChildSheet={() => handleCreateDoc(activeSheet.id, 'Sub-Lembar Baru')}
+                onFocusBlock={setFocusedBlockId}
+                onSaveSnapshot={() => handleSaveSnapshot()}
+                onRestoreSnapshot={(snap) => handleRestoreSnapshot(snap)}
+                onOpenLockModal={() => setLockModalOpen(true)}
+              />
+            )}
+          </div>
+
+          {!zenMode && (
+            <MobileBottomNav
+              activeTab={activeTab}
+              language={appPrefs.language}
+              pendingFriendCount={pendingFriendCount}
+              onSelectTab={(tab) => {
+                setDrawerOpenMobile(false);
+                setActiveTab(tab);
+              }}
+            />
+          )}
+
+          <GuidedTourOverlay
+            open={guidedTourOpen}
+            language={appPrefs.language}
+            onFinish={() => {
+              setGuidedTourOpen(false);
+              handleUpdatePrefs({ tourDone: true });
+              announce('Tur panduan selesai. Selamat berkarya!');
+            }}
+            onSkip={() => {
+              setGuidedTourOpen(false);
+              handleUpdatePrefs({ tourDone: true });
+            }}
+          />
+
+          <CommandPalette
+            open={paletteOpen}
             sheets={sheets}
-            activeSheetId={activeSheetId}
-            showHome={showHome}
-            pendingReminderCount={pendingReminderCount}
-            hasAppUpdate={hasAppUpdate}
-            collapsedDesktop={railCollapsedDesktop}
-            drawerOpenMobile={drawerOpenMobile}
-            onCloseDrawerMobile={() => setDrawerOpenMobile(false)}
-            onGoHome={() => setShowHome(true)}
+            onClose={() => setPaletteOpen(false)}
             onSelectSheet={handleSelectAndOpenSheet}
-            onCreateDoc={(parentId) => handleCreateDoc(parentId ?? null)}
+            onCreateDoc={() => handleCreateDoc(null)}
             onCreateDatabase={handleCreateDatabase}
             onOpenTemplates={() => setTemplateModalOpen(true)}
             onOpenQuickCapture={() => setCaptureModalOpen(true)}
@@ -1942,413 +2439,173 @@ export const App: React.FC = () => {
             onOpenFlashcards={() => setFlashcardModalOpen(true)}
             onOpenFocus={() => setFocusModalOpen(true)}
             onOpenUpdates={() => setUpdateModalOpen(true)}
-            onOpenProfile={() => {
-              setProfileInitialTab('profile');
-              setProfileModalOpen(true);
-            }}
-            pendingFriendCount={pendingFriendCount}
-            onExportJson={handleExportJson}
-            onImportFiles={handleImportFiles}
           />
-        )}
 
-        <main
-          id="main-content"
-          className={`folio-main ${
-            !showHome && activeSheet && !isLockedInView && activeSheet.pageBg
-              ? `page-bg--${activeSheet.pageBg}`
-              : ''
-          }`}
-          tabIndex={-1}
-        >
-          <div className={`folio-container ${isWideCanvas ? 'is-wide' : ''}`}>
-            {hasAppUpdate && !dismissedUpdateBanner && (
-              <div className="update-banner" role="region" aria-label="Pembaruan tersedia">
-                <span>
-                  {needsNativeUpdate && latestRemoteVer
-                    ? `Pembaruan aplikasi v${latestRemoteVer.version} siap diunduh dan dipasang langsung dari dalam aplikasi.`
-                    : 'Pembaruan aplikasi Jilid tersedia tanpa perlu menghapus data.'}
-                </span>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    onClick={() => {
-                      if (needsNativeUpdate) {
-                        setUpdateModalOpen(true);
-                      } else {
-                        applySwUpdateAndReload();
+          <TemplateGalleryModal
+            open={templateModalOpen}
+            onClose={() => setTemplateModalOpen(false)}
+            onUseTemplate={handleUseTemplate}
+          />
+
+          <KnowledgeGraphModal
+            open={graphModalOpen}
+            sheets={sheets}
+            activeSheetId={activeSheetId}
+            onClose={() => setGraphModalOpen(false)}
+            onSelectSheet={handleSelectAndOpenSheet}
+          />
+
+          <FocusTimerModal
+            open={focusModalOpen}
+            activeSheet={activeSheet}
+            zenMode={zenMode}
+            onToggleZenMode={() => setZenMode((v) => !v)}
+            onRecordMinutes={handleRecordFocusMinutes}
+            onClose={() => setFocusModalOpen(false)}
+          />
+
+          <FlashcardModal
+            open={flashcardModalOpen}
+            sheets={sheets}
+            activeSheet={activeSheet}
+            reviews={flashcardReviews}
+            onUpdateReview={handleUpdateFlashcardReview}
+            onAddSampleToggle={handleAddSampleToggle}
+            onClose={() => setFlashcardModalOpen(false)}
+          />
+
+          <QuickCaptureModal
+            open={captureModalOpen}
+            activeSheet={activeSheet}
+            onCapture={handleQuickCapture}
+            onClose={() => setCaptureModalOpen(false)}
+          />
+
+          <QuickReminderModal
+            open={reminderModalOpen}
+            onClose={() => {
+              setReminderModalOpen(false);
+              const sess = sessionRef.current;
+              if (sess) {
+                if (isSupabaseEnabled()) {
+                  sbGetWaSettings(sess.user.id)
+                    .then((wa) => {
+                      if (wa.targetPhone) {
+                        setWaTargetPhone(wa.targetPhone);
+                        setKv('waTargetPhone', wa.targetPhone);
                       }
-                    }}
-                  >
-                    {needsNativeUpdate ? 'Perbarui Aplikasi Otomatis' : 'Perbarui Sekarang'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setUpdateModalOpen(true)}
-                  >
-                    Detail
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setDismissedUpdateBanner(true)}
-                  >
-                    Nanti
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {dueAlert && (
-              <div className="due-banner" role="alert">
-                <div>
-                  <strong>Pengingat Jatuh Tempo: {dueAlert.reminder.title}</strong>
-                  {dueAlert.reminder.notes && (
-                    <div className="account-sub">{dueAlert.reminder.notes}</div>
-                  )}
-                  {dueAlert.waText && <div className="account-sub">{dueAlert.waText}</div>}
-                </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() =>
-                      handleUpdateReminder(dueAlert.reminder.id, {
-                        status: 'pending',
-                        dueAt: Date.now() + 10 * 60 * 1000,
-                        waStatus: dueAlert.reminder.sendWhatsapp ? 'pending' : 'none',
-                      })
-                    }
-                  >
-                    Tunda 10m
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    onClick={() => handleUpdateReminder(dueAlert.reminder.id, { status: 'done' })}
-                  >
-                    Tandai Selesai
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setDueAlert(null)}
-                  >
-                    Tutup
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {showHome || !activeSheet ? (
-              <HomeDashboard
-                userName={session?.user.name || null}
-                isSignedIn={Boolean(session)}
-                waTargetPhone={waTargetPhone}
-                reminders={reminders}
-                sheets={sheets}
-                onSaveQuickWaPhone={handleSaveQuickWaPhone}
-                onCreateReminder={handleCreateReminder}
-                onUpdateReminder={handleUpdateReminder}
-                onQuickAiNote={handleQuickAiNote}
-                onOpenSheet={handleSelectAndOpenSheet}
-                onCreateDoc={() => handleCreateDoc(null)}
-                onCreateDatabase={handleCreateDatabase}
-                onOpenTemplates={() => setTemplateModalOpen(true)}
-                onLoadStarter={handleLoadStarter}
-                onOpenTutorial={() => setOnboardingOpen(true)}
-                onOpenReminders={() => setReminderModalOpen(true)}
-                onOpenSync={() => setSyncModalOpen(true)}
-              />
-            ) : isLockedInView ? (
-              <SheetLockView title={activeSheet.title} onUnlock={handleUnlockActiveSheet} />
-            ) : (
-              <>
-                {activeSheet.deletedAt !== null && (
-                  <div className="trash-banner" role="region" aria-label="Pemberitahuan tempat sampah">
-                    <span>Lembar ini berada di Tempat Sampah.</span>
-                    <div className="trash-banner-actions">
-                      <button type="button" className="btn btn-sm" onClick={handleRestoreSheet}>
-                        Pulihkan Lembar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        onClick={handlePermanentDelete}
-                      >
-                        Hapus Permanen
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div key={activeSheet.id} className="sheet-enter">
-                  <SheetHeader
-                    sheet={activeSheet}
-                    allSheets={sheets}
-                    hasEncryption={Boolean(activeSheet.locked)}
-                    isEditing={isEditingSheet}
-                    onToggleEdit={() => setIsEditingSheet((v) => !v)}
-                    onSelectSheet={handleSelectAndOpenSheet}
-                    onUpdateSheet={handleUpdateActiveSheet}
-                    onDuplicate={handleDuplicateActive}
-                    onExportMarkdown={() => {
-                      downloadTextFile(
-                        `${(activeSheet.title || 'lembar').replace(/[^\w-]+/g, '_')}.md`,
-                        sheetToMarkdown(activeSheet)
-                      );
-                      announce('Berkas Markdown diunduh.');
-                    }}
-                    onMoveToTrash={handleMoveToTrash}
-                    onOpenLockModal={() => setLockModalOpen(true)}
-                    onLockNow={handleLockNow}
-                  />
-
-                  {effectiveView === 'doc' ? (
-                    isEditingSheet ? (
-                      <BlockEditor
-                        blocks={activeSheet.blocks}
-                        allSheets={sheets}
-                        focusedBlockId={focusedBlockId}
-                        onFocusBlock={setFocusedBlockId}
-                        onChangeBlocks={handleChangeBlocks}
-                        onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
-                        onAnnounce={announce}
-                      />
-                    ) : (
-                      <SheetViewMode
-                        sheet={activeSheet}
-                        allSheets={sheets}
-                        onChangeBlocks={handleChangeBlocks}
-                        onEnterEdit={() => setIsEditingSheet(true)}
-                        onOpenOrCreateWikiLink={handleOpenOrCreateWikiLink}
-                        onSwitchView={(view) => handleUpdateActiveSheet({ activeView: view })}
-                        onAnnounce={announce}
-                      />
-                    )
-                  ) : (
-                    <DatabaseView sheet={activeSheet} onUpdateDatabase={handleUpdateDatabase} />
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        </main>
-
-        {!zenMode && !showHome && inspectorOpen && activeSheet && !isLockedInView && (
-          <InspectorPanel
-            sheet={activeSheet}
-            allSheets={sheets}
-            isEncrypted={Boolean(activeSheet.locked)}
-            onSelectSheet={(id) => setActiveSheetId(id)}
-            onCreateChildSheet={() => handleCreateDoc(activeSheet.id, 'Sub-Lembar Baru')}
-            onFocusBlock={setFocusedBlockId}
-            onSaveSnapshot={handleSaveSnapshot}
-            onRestoreSnapshot={handleRestoreSnapshot}
-            onOpenLockModal={() => setLockModalOpen(true)}
+                    })
+                    .catch(() => {});
+                } else {
+                  getWaSettingsApi(serverUrlRef.current, sess.token)
+                    .then((res) => {
+                      if (res.settings.targetPhone) {
+                        setWaTargetPhone(res.settings.targetPhone);
+                        setKv('waTargetPhone', res.settings.targetPhone);
+                      }
+                    })
+                    .catch(() => {});
+                }
+              }
+            }}
+            reminders={reminders}
+            serverUrl={serverUrl}
+            token={session?.token || null}
+            userId={session?.user.id || null}
+            onCreateReminder={handleCreateReminder}
+            onUpdateReminder={handleUpdateReminder}
+            onDeleteReminder={handleDeleteReminder}
+            onRetryWa={handleRetryReminderWa}
+            onOpenUpdates={() => {
+              setReminderModalOpen(false);
+              setUpdateModalOpen(true);
+            }}
+            notifSound={notifSound}
+            onChangeNotifSound={handleChangeNotifSound}
+            onOpenSoundSettings={() => {
+              setProfileSubTab('sound');
+              setActiveTab('profile');
+            }}
           />
-        )}
-      </div>
 
-      {!zenMode && (
-        <MobileBottomNav
-          drawerOpen={drawerOpenMobile}
-          syncOpen={syncModalOpen}
-          onOpenDrawer={() => setDrawerOpenMobile(true)}
-          onFocusCanvas={() => {
-            setDrawerOpenMobile(false);
-            setSyncModalOpen(false);
-            document.getElementById('main-content')?.focus();
-          }}
-          onQuickCreate={() => setReminderModalOpen(true)}
-          onOpenSync={() => setSyncModalOpen(true)}
-        />
+          {activeSheet && shareModalMode && (
+            <ShareSheetModal
+              open={Boolean(shareModalMode)}
+              initialMode={shareModalMode}
+              sheet={activeSheet}
+              user={session?.user || null}
+              onClose={() => setShareModalMode(null)}
+              onUpdateSheet={handleUpdateActiveSheet}
+              onSaveSnapshot={(label) => {
+                void handleSaveSnapshot(label);
+              }}
+              onRestoreSnapshot={(snapId) => {
+                void handleRestoreSnapshot(snapId);
+              }}
+              onAnnounce={announce}
+            />
+          )}
+
+          <OnboardingTutorialModal
+            open={onboardingOpen}
+            serverUrl={serverUrl}
+            userId={session?.user.id || null}
+            token={session?.token || null}
+            initialPhone={waTargetPhone}
+            profile={localProfileDraft}
+            prefs={appPrefs}
+            notifSound={notifSound}
+            onSaveProfile={handleSaveProfile}
+            onUpdatePrefs={handleUpdatePrefs}
+            onChangeNotifSound={handleChangeNotifSound}
+            onPhoneSaved={handleSaveQuickWaPhone}
+            onFinish={handleFinishOnboarding}
+            onClose={() => {
+              setOnboardingDone(true);
+              setKv('onboardingDone', true);
+              setOnboardingOpen(false);
+            }}
+          />
+
+          <UpdateModal
+            open={updateModalOpen}
+            onClose={() => setUpdateModalOpen(false)}
+            serverUrl={serverUrl}
+          />
+
+          <LockSetupModal
+            open={lockModalOpen}
+            isCurrentlyEncrypted={Boolean(activeSheet?.locked)}
+            onClose={() => setLockModalOpen(false)}
+            onEncryptWithPassphrase={handleEncryptActiveSheet}
+            onRemoveLock={handleRemoveLockPermanently}
+          />
+
+          <SyncModal
+            open={syncModalOpen}
+            onClose={() => setSyncModalOpen(false)}
+            serverUrl={serverUrl}
+            onSaveServerUrl={handleSaveServerUrl}
+            user={session?.user || null}
+            token={session?.token || null}
+            syncStatus={syncStatus}
+            wsConnected={wsConnected}
+            pendingCount={pendingIds.length}
+            lastSyncAt={lastSyncAt}
+            onLogin={handleLogin}
+            onRegister={handleRegister}
+            onGoogleTokenLogin={handleGoogleTokenLogin}
+            onUserUpdated={handleUserUpdated}
+            onLogout={handleLogout}
+            onSyncNow={() => runFullSync()}
+          />
+
+          <div aria-live="polite" aria-atomic="true">
+            {toastMsg && <div className="toast-banner">{toastMsg}</div>}
+          </div>
+        </div>
       )}
-
-      <CommandPalette
-        open={paletteOpen}
-        sheets={sheets}
-        onClose={() => setPaletteOpen(false)}
-        onSelectSheet={handleSelectAndOpenSheet}
-        onCreateDoc={() => handleCreateDoc(null)}
-        onCreateDatabase={handleCreateDatabase}
-        onOpenTemplates={() => setTemplateModalOpen(true)}
-        onOpenQuickCapture={() => setCaptureModalOpen(true)}
-        onOpenReminders={() => setReminderModalOpen(true)}
-        onOpenGraph={() => setGraphModalOpen(true)}
-        onOpenFlashcards={() => setFlashcardModalOpen(true)}
-        onOpenFocus={() => setFocusModalOpen(true)}
-        onOpenUpdates={() => setUpdateModalOpen(true)}
-      />
-
-      <TemplateGalleryModal
-        open={templateModalOpen}
-        onClose={() => setTemplateModalOpen(false)}
-        onUseTemplate={handleUseTemplate}
-      />
-
-      <KnowledgeGraphModal
-        open={graphModalOpen}
-        sheets={sheets}
-        activeSheetId={activeSheetId}
-        onClose={() => setGraphModalOpen(false)}
-        onSelectSheet={handleSelectAndOpenSheet}
-      />
-
-      <FocusTimerModal
-        open={focusModalOpen}
-        activeSheet={activeSheet}
-        zenMode={zenMode}
-        onToggleZenMode={() => setZenMode((v) => !v)}
-        onRecordMinutes={handleRecordFocusMinutes}
-        onClose={() => setFocusModalOpen(false)}
-      />
-
-      <FlashcardModal
-        open={flashcardModalOpen}
-        sheets={sheets}
-        activeSheet={activeSheet}
-        reviews={flashcardReviews}
-        onUpdateReview={handleUpdateFlashcardReview}
-        onAddSampleToggle={handleAddSampleToggle}
-        onClose={() => setFlashcardModalOpen(false)}
-      />
-
-      <QuickCaptureModal
-        open={captureModalOpen}
-        activeSheet={activeSheet}
-        onCapture={handleQuickCapture}
-        onClose={() => setCaptureModalOpen(false)}
-      />
-
-      <QuickReminderModal
-        open={reminderModalOpen}
-        onClose={() => {
-          setReminderModalOpen(false);
-          const sess = sessionRef.current;
-          if (sess) {
-            if (isSupabaseEnabled()) {
-              sbGetWaSettings(sess.user.id)
-                .then((wa) => {
-                  if (wa.targetPhone) {
-                    setWaTargetPhone(wa.targetPhone);
-                    setKv('waTargetPhone', wa.targetPhone);
-                  }
-                })
-                .catch(() => {});
-            } else {
-              getWaSettingsApi(serverUrlRef.current, sess.token)
-                .then((res) => {
-                  if (res.settings.targetPhone) {
-                    setWaTargetPhone(res.settings.targetPhone);
-                    setKv('waTargetPhone', res.settings.targetPhone);
-                  }
-                })
-                .catch(() => {});
-            }
-          }
-        }}
-        reminders={reminders}
-        serverUrl={serverUrl}
-        token={session?.token || null}
-        userId={session?.user.id || null}
-        onCreateReminder={handleCreateReminder}
-        onUpdateReminder={handleUpdateReminder}
-        onDeleteReminder={handleDeleteReminder}
-        onRetryWa={handleRetryReminderWa}
-        onOpenUpdates={() => {
-          setReminderModalOpen(false);
-          setUpdateModalOpen(true);
-        }}
-        notifSound={notifSound}
-        onChangeNotifSound={handleChangeNotifSound}
-        onOpenSoundSettings={() => {
-          setProfileInitialTab('sound');
-          setProfileModalOpen(true);
-        }}
-      />
-
-      <ProfileSocialModal
-        open={profileModalOpen}
-        initialTab={profileInitialTab}
-        onClose={() => setProfileModalOpen(false)}
-        user={session?.user || null}
-        profile={localProfileDraft}
-        sheets={sheets}
-        notifSound={notifSound}
-        introSoundEnabled={introSoundEnabled}
-        onSaveProfile={handleSaveProfile}
-        onChangeNotifSound={handleChangeNotifSound}
-        onChangeIntroSoundEnabled={handleChangeIntroSoundEnabled}
-        onReplayIntro={() => setLaunchSplashOpen(true)}
-        onOpenSheet={(id) => {
-          setActiveSheetId(id);
-          setShowHome(false);
-        }}
-        onToggleSheetPublic={(id, isPublic) => {
-          void handleToggleSheetPublic(id, isPublic);
-        }}
-        onClonePublicSheet={(pubSheet, authorName) => {
-          void handleClonePublicSheet(pubSheet, authorName);
-        }}
-        onOpenSync={() => setSyncModalOpen(true)}
-        onPendingFriendsCountChange={setPendingFriendCount}
-      />
-
-      <OnboardingTutorialModal
-        open={onboardingOpen}
-        serverUrl={serverUrl}
-        userId={session?.user.id || null}
-        token={session?.token || null}
-        initialPhone={waTargetPhone}
-        onPhoneSaved={handleSaveQuickWaPhone}
-        onFinish={handleFinishOnboarding}
-        onClose={() => {
-          setOnboardingDone(true);
-          setKv('onboardingDone', true);
-          setOnboardingOpen(false);
-        }}
-      />
-
-      <UpdateModal
-        open={updateModalOpen}
-        onClose={() => setUpdateModalOpen(false)}
-        serverUrl={serverUrl}
-      />
-
-      <LockSetupModal
-        open={lockModalOpen}
-        isCurrentlyEncrypted={Boolean(activeSheet?.locked)}
-        onClose={() => setLockModalOpen(false)}
-        onEncryptWithPassphrase={handleEncryptActiveSheet}
-        onRemoveLock={handleRemoveLockPermanently}
-      />
-
-      <SyncModal
-        open={syncModalOpen}
-        onClose={() => setSyncModalOpen(false)}
-        serverUrl={serverUrl}
-        onSaveServerUrl={handleSaveServerUrl}
-        user={session?.user || null}
-        token={session?.token || null}
-        syncStatus={syncStatus}
-        wsConnected={wsConnected}
-        pendingCount={pendingIds.length}
-        lastSyncAt={lastSyncAt}
-        onLogin={handleLogin}
-        onRegister={handleRegister}
-        onGoogleTokenLogin={handleGoogleTokenLogin}
-        onUserUpdated={handleUserUpdated}
-        onLogout={handleLogout}
-        onSyncNow={() => runFullSync()}
-      />
-
-      <div aria-live="polite" aria-atomic="true">
-        {toastMsg && <div className="toast-banner">{toastMsg}</div>}
-      </div>
-    </div>
+    </>
   );
 };
 

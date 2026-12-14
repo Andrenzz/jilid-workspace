@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
-import type { Block, Sheet, SheetView } from '../types/workspace';
+import { highlightCodeLine, parseEmbedUrl } from '../lib/codeHighlight';
+import type { Block, BlockComment, Sheet, SheetView } from '../types/workspace';
+import { BlockCommentsDrawer } from './BlockCommentsDrawer';
 import { GalleryBlockView, InlinePomodoroWidget, LiveClockWidget } from './NotionWidgets';
 
 interface SheetViewModeProps {
   sheet: Sheet;
   allSheets: Sheet[];
+  sheetComments?: BlockComment[];
   onChangeBlocks: (blocks: Block[]) => void;
   onEnterEdit: () => void;
   onOpenOrCreateWikiLink: (title: string) => void;
   onSwitchView: (view: SheetView) => void;
+  onAddComment?: (blockId: string, content: string) => Promise<void> | void;
+  onResolveComment?: (commentId: string, resolved: boolean) => Promise<void> | void;
+  onDeleteComment?: (commentId: string) => Promise<void> | void;
   onAnnounce: (msg: string) => void;
 }
 
@@ -17,7 +23,8 @@ function renderInlineRich(
   allSheets: Sheet[],
   onOpenOrCreateWikiLink: (title: string) => void
 ): React.ReactNode[] {
-  const tokenRegex = /(\[\[[^\]]+\]\]|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|https?:\/\/[^\s)]+)/g;
+  const tokenRegex =
+    /(@\[(?:Halaman|Tanggal|Teman):[^\]]+\]|\[\[[^\]]+\]\]|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|https?:\/\/[^\s)]+)/g;
   const parts: React.ReactNode[] = [];
   let lastIdx = 0;
   let match: RegExpExecArray | null;
@@ -30,7 +37,30 @@ function renderInlineRich(
     const token = match[0];
     const key = `tok_${keyCounter++}`;
 
-    if (token.startsWith('[[') && token.endsWith(']]')) {
+    if (token.startsWith('@[') && token.endsWith(']')) {
+      const inner = token.slice(2, -1);
+      const colonIdx = inner.indexOf(':');
+      const mKind = colonIdx >= 0 ? inner.slice(0, colonIdx) : 'Halaman';
+      const mVal = colonIdx >= 0 ? inner.slice(colonIdx + 1) : inner;
+      if (mKind === 'Halaman') {
+        parts.push(
+          <button
+            key={key}
+            type="button"
+            className="read-mention-chip is-page"
+            onClick={() => onOpenOrCreateWikiLink(mVal)}
+          >
+            @{mVal}
+          </button>
+        );
+      } else {
+        parts.push(
+          <span key={key} className="read-mention-chip">
+            {mKind === 'Tanggal' ? `📅 ${mVal}` : `@${mVal}`}
+          </span>
+        );
+      }
+    } else if (token.startsWith('[[') && token.endsWith(']]')) {
       const target = token.slice(2, -2).trim();
       const exists = allSheets.some(
         (s) => s.deletedAt === null && s.title.trim().toLowerCase() === target.toLowerCase()
@@ -76,13 +106,18 @@ function renderInlineRich(
 export const SheetViewMode: React.FC<SheetViewModeProps> = ({
   sheet,
   allSheets,
+  sheetComments = [],
   onChangeBlocks,
   onEnterEdit,
   onOpenOrCreateWikiLink,
   onSwitchView,
+  onAddComment,
+  onResolveComment,
+  onDeleteComment,
   onAnnounce,
 }) => {
   const [lightbox, setLightbox] = useState<{ url: string; caption: string } | null>(null);
+  const [openCommentBlockId, setOpenCommentBlockId] = useState<string | null>(null);
   const blocks = sheet.blocks;
 
   const isAllEmpty =
@@ -91,6 +126,7 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
       (b) =>
         b.type !== 'divider' &&
         b.type !== 'image' &&
+        b.type !== 'embed' &&
         b.type !== 'table' &&
         b.type !== 'gallery' &&
         b.type !== 'widget' &&
@@ -169,10 +205,27 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
               </button>
             </div>
             <pre>
-              <code>{block.content}</code>
+              <code>{highlightCodeLine(block.content)}</code>
             </pre>
           </div>
         );
+      case 'embed': {
+        if (!block.embedUrl) return null;
+        const parsed = parseEmbedUrl(block.embedUrl);
+        if (!parsed.isValid) return null;
+        return (
+          <div key={block.id} id={`block-${block.id}`} className="read-embed-box">
+            <div className="read-embed-label">{parsed.label}</div>
+            <iframe
+              src={parsed.embedUrl}
+              title={block.content || parsed.label}
+              className="read-embed-frame"
+              allowFullScreen
+              loading="lazy"
+            />
+          </div>
+        );
+      }
       case 'toggle':
         return (
           <details key={block.id} id={`block-${block.id}`} className="read-toggle" open={!block.collapsed}>
@@ -277,7 +330,37 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
       );
     } else {
       const rendered = renderSingleBlock(b);
-      if (rendered) groupedNodes.push(rendered);
+      if (rendered) {
+        const blkComments = sheetComments.filter((c) => c.blockId === b.id);
+        const isOpen = openCommentBlockId === b.id;
+        groupedNodes.push(
+          <div key={`wrap_${b.id}`} className="read-block-comment-wrap">
+            <div className="read-block-content-line">
+              <div style={{ flex: 1, minWidth: 0 }}>{rendered}</div>
+              {onAddComment && (
+                <button
+                  type="button"
+                  className={`read-comment-trigger ${blkComments.length > 0 ? 'has-comments' : ''}`}
+                  aria-label="Komentar blok"
+                  title="Komentar pada blok ini"
+                  onClick={() => setOpenCommentBlockId(isOpen ? null : b.id)}
+                >
+                  💬{blkComments.length > 0 ? ` ${blkComments.length}` : ''}
+                </button>
+              )}
+            </div>
+            {onAddComment && onResolveComment && onDeleteComment && (
+              <BlockCommentsDrawer
+                comments={blkComments}
+                open={isOpen}
+                onAdd={(txt) => onAddComment(b.id, txt)}
+                onResolve={onResolveComment}
+                onDelete={onDeleteComment}
+              />
+            )}
+          </div>
+        );
+      }
       idx += 1;
     }
   }

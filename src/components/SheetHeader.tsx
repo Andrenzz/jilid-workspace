@@ -20,6 +20,9 @@ interface SheetHeaderProps {
   onMoveToTrash: () => void;
   onOpenLockModal: () => void;
   onLockNow: () => void;
+  onOpenShareModal?: () => void;
+  onOpenVersionHistory?: () => void;
+  collaboratorCount?: number;
 }
 
 const VIEW_TABS: Array<{ id: SheetView; label: string }> = [
@@ -72,6 +75,9 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
   onMoveToTrash,
   onOpenLockModal,
   onLockNow,
+  onOpenShareModal,
+  onOpenVersionHistory,
+  collaboratorCount = 0,
 }) => {
   const [newTag, setNewTag] = useState('');
   const [pickerTab, setPickerTab] = useState<'icon' | 'cover' | 'bg' | null>(null);
@@ -146,7 +152,7 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
   };
 
   const hasCover = Boolean(sheet.coverUrl);
-  const showViewTabs = sheet.kind === 'database' || sheet.database.rows.length > 0;
+  const showViewTabs = sheet.kind === 'database';
 
   return (
     <header className="sheet-header">
@@ -395,7 +401,16 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
       <div className="sheet-meta-bar">
         <div className="sheet-meta-facts">
           <span>{sheet.kind === 'database' ? 'Basis Data' : 'Lembar Naskah'}</span>
-          {sheet.isPublic && !hasEncryption && <span className="sheet-public-pill">Publik</span>}
+          {sheet.isPublic && !hasEncryption && (
+            <span className="sheet-public-pill">
+              {sheet.publicSlug ? 'Web Publik' : 'Publik'}
+            </span>
+          )}
+          {(Boolean(sheet.sharedRole) || collaboratorCount > 0) && (
+            <span className="sheet-shared-pill">
+              {sheet.sharedOwnerName ? `Bersama · ${sheet.sharedOwnerName}` : `Bersama (${collaboratorCount})`}
+            </span>
+          )}
           <span>{wordCount} kata</span>
           <span>Diubah {formattedUpdated}</span>
         </div>
@@ -472,6 +487,33 @@ export const SheetHeader: React.FC<SheetHeaderProps> = ({
                 >
                   {hasEncryption ? 'Atur Sandi Kunci' : 'Kunci Lembar (AES-256)'}
                 </button>
+                {onOpenShareModal && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="sheet-more-item"
+                    disabled={hasEncryption}
+                    onClick={() => {
+                      onOpenShareModal();
+                      setMoreOpen(false);
+                    }}
+                  >
+                    Bagikan, Kolaborasi &amp; Web
+                  </button>
+                )}
+                {onOpenVersionHistory && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="sheet-more-item"
+                    onClick={() => {
+                      onOpenVersionHistory();
+                      setMoreOpen(false);
+                    }}
+                  >
+                    Riwayat Versi ({sheet.snapshots?.length || 0})
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"

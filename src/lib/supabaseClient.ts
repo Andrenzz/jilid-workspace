@@ -1,14 +1,18 @@
-import { Capacitor } from '@capacitor/core';
+﻿import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   AuthSession,
   AuthUser,
+  BlockComment,
+  ChatMessage,
+  ChatRoom,
   FriendshipRecord,
   NotificationSoundId,
   ReminderItem,
   ReminderRepeat,
   Sheet,
+  SheetCollaborator,
   UserProfile,
   WaProvider,
   WaSettings,
@@ -376,6 +380,7 @@ export async function sbPullSheets(userId: string): Promise<Sheet[]> {
   return (data || []).map((row) => row.payload_json as Sheet);
 }
 
+
 export async function sbPushSheets(userId: string, sheets: Sheet[]): Promise<string[]> {
   if (sheets.length === 0) return [];
   const sb = getSupabase();
@@ -387,6 +392,7 @@ export async function sbPushSheets(userId: string, sheets: Sheet[]): Promise<str
     kind: s.kind,
     pinned: Boolean(s.pinned),
     is_public: Boolean(s.isPublic && !s.locked),
+    public_slug: s.isPublic && !s.locked ? s.publicSlug || null : null,
     deleted_at: s.deletedAt,
     payload_json: s,
     updated_at: s.updatedAt,
@@ -855,4 +861,395 @@ export async function sbListPublicSheetsByUser(targetUserId: string): Promise<Sh
     .limit(40);
   if (error) throw new Error(error.message);
   return (data || []).map((row) => row.payload_json as Sheet);
+}
+
+export async function sbGetPublicSheetBySlug(
+  slug: string
+): Promise<{ sheet: Sheet; author: UserProfile | null } | null> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('sheets')
+    .select('user_id, payload_json, public_slug')
+    .eq('public_slug', slug)
+    .eq('is_public', true)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error || !data) return null;
+
+  const sheet: Sheet = {
+    ...(data.payload_json as Sheet),
+    isPublic: true,
+    publicSlug: String(data.public_slug || slug),
+  };
+
+  let author: UserProfile | null = null;
+  if (data.user_id) {
+    const { data: prof } = await sb
+      .from('user_profiles')
+      .select('*')
+      .eq('user_id', String(data.user_id))
+      .maybeSingle();
+    if (prof) {
+      author = mapSbUserProfile(prof as Record<string, unknown>);
+    }
+  }
+  return { sheet, author };
+}
+
+export async function sbListCollaborators(sheetId: string): Promise<SheetCollaborator[]> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('sheet_collaborators')
+    .select('*')
+    .eq('sheet_id', sheetId)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  const rows = (data || []) as Array<Record<string, unknown>>;
+  const ids = rows.map((r) => String(r.collaborator_id));
+  const profiles = await sbGetProfilesByIds(ids).catch(() => []);
+  const pMap = new Map(profiles.map((p) => [p.userId, p]));
+  return rows.map((r) => ({
+    id: String(r.id),
+    sheetId: String(r.sheet_id),
+    ownerId: String(r.owner_id),
+    collaboratorId: String(r.collaborator_id),
+    role: String(r.role) === 'viewer' ? 'viewer' : 'editor',
+    createdAt: String(r.created_at || new Date().toISOString()),
+    profile: pMap.get(String(r.collaborator_id)),
+  }));
+}
+
+export async function sbInviteCollaborator(
+  sheetId: string,
+  ownerId: string,
+  collaboratorId: string,
+  role: 'editor' | 'viewer'
+): Promise<SheetCollaborator> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('sheet_collaborators')
+    .upsert(
+      {
+        sheet_id: sheetId,
+        owner_id: ownerId,
+        collaborator_id: collaboratorId,
+        role,
+      },
+      { onConflict: 'sheet_id,collaborator_id' }
+    )
+    .select('*')
+    .single();
+  if (error || !data) throw new Error(error?.message || 'Gagal mengundang teman ke catatan.');
+  return {
+    id: String(data.id),
+    sheetId: String(data.sheet_id),
+    ownerId: String(data.owner_id),
+    collaboratorId: String(data.collaborator_id),
+    role: String(data.role) === 'viewer' ? 'viewer' : 'editor',
+    createdAt: String(data.created_at || new Date().toISOString()),
+  };
+}
+
+export async function sbRemoveCollaborator(collabId: string): Promise<void> {
+  const sb = getSupabase();
+  const { error } = await sb.from('sheet_collaborators').delete().eq('id', collabId);
+  if (error) throw new Error(error.message);
+}
+
+export async function sbListSharedSheetsWithMe(userId: string): Promise<Sheet[]> {
+  const sb = getSupabase();
+  const { data: invites, error: invErr } = await sb
+    .from('sheet_collaborators')
+    .select('sheet_id, owner_id, role')
+    .eq('collaborator_id', userId);
+  if (invErr || !invites || invites.length === 0) return [];
+
+  const sheetIds = invites.map((i) => String(i.sheet_id));
+  const ownerIds = Array.from(new Set(invites.map((i) => String(i.owner_id))));
+  const [sheetsRes, owners] = await Promise.all([
+    sb
+      .from('sheets')
+      .select('id, user_id, payload_json')
+      .in('id', sheetIds)
+      .is('deleted_at', null),
+    sbGetProfilesByIds(ownerIds).catch(() => []),
+  ]);
+
+  if (sheetsRes.error || !sheetsRes.data) return [];
+  const ownerMap = new Map(owners.map((o) => [o.userId, o.displayName]));
+  const roleMap = new Map(
+    invites.map((i) => [String(i.sheet_id), String(i.role) === 'viewer' ? 'viewer' : 'editor'] as const)
+  );
+
+  return sheetsRes.data.map((row) => ({
+    ...(row.payload_json as Sheet),
+    sharedOwnerId: String(row.user_id),
+    sharedOwnerName: ownerMap.get(String(row.user_id)) || 'Teman Jilid',
+    sharedRole: roleMap.get(String(row.id)) || 'viewer',
+  }));
+}
+
+export async function sbUpdateSharedSheet(sheet: Sheet): Promise<void> {
+  const sb = getSupabase();
+  const cleanPayload: Sheet = {
+    ...sheet,
+    sharedOwnerId: undefined,
+    sharedOwnerName: undefined,
+    sharedRole: undefined,
+  };
+  const { error } = await sb
+    .from('sheets')
+    .update({
+      title: sheet.title || 'Tanpa Judul',
+      payload_json: cleanPayload,
+      updated_at: sheet.updatedAt,
+      server_updated_at: new Date().toISOString(),
+    })
+    .eq('id', sheet.id);
+  if (error) throw new Error(error.message);
+}
+
+function mapSbComment(row: Record<string, unknown>): BlockComment {
+  return {
+    id: String(row.id),
+    sheetId: String(row.sheet_id),
+    blockId: String(row.block_id),
+    authorId: String(row.author_id),
+    authorName: String(row.author_name || 'Pengguna'),
+    authorAvatar: String(row.author_avatar || ''),
+    content: String(row.content || ''),
+    resolved: Boolean(row.resolved),
+    createdAt: row.created_at ? Date.parse(String(row.created_at)) : Date.now(),
+  };
+}
+
+export async function sbListSheetComments(sheetId: string): Promise<BlockComment[]> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('sheet_comments')
+    .select('*')
+    .eq('sheet_id', sheetId)
+    .order('created_at', { ascending: true });
+  if (error) return [];
+  return (data || []).map((r) => mapSbComment(r as Record<string, unknown>));
+}
+
+export async function sbAddSheetComment(payload: {
+  sheetId: string;
+  blockId: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  content: string;
+}): Promise<BlockComment> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('sheet_comments')
+    .insert({
+      sheet_id: payload.sheetId,
+      block_id: payload.blockId,
+      author_id: payload.authorId,
+      author_name: payload.authorName,
+      author_avatar: payload.authorAvatar || '',
+      content: payload.content.trim(),
+    })
+    .select('*')
+    .single();
+  if (error || !data) throw new Error(error?.message || 'Gagal menambah komentar.');
+  return mapSbComment(data as Record<string, unknown>);
+}
+
+export async function sbResolveSheetComment(
+  commentId: string,
+  resolved: boolean
+): Promise<void> {
+  const sb = getSupabase();
+  await sb.from('sheet_comments').update({ resolved }).eq('id', commentId);
+}
+
+export async function sbDeleteSheetComment(commentId: string): Promise<void> {
+  const sb = getSupabase();
+  await sb.from('sheet_comments').delete().eq('id', commentId);
+}
+
+export async function sbListChatRooms(userId: string): Promise<ChatRoom[]> {
+  const sb = getSupabase();
+  const { data: memberships, error: mErr } = await sb
+    .from('chat_members')
+    .select('room_id')
+    .eq('user_id', userId);
+  if (mErr || !memberships || memberships.length === 0) return [];
+
+  const roomIds = memberships.map((m) => String(m.room_id));
+  const [roomsRes, allMembersRes] = await Promise.all([
+    sb.from('chat_rooms').select('*').in('id', roomIds).order('updated_at', { ascending: false }),
+    sb.from('chat_members').select('room_id, user_id').in('room_id', roomIds),
+  ]);
+  if (roomsRes.error || !roomsRes.data) return [];
+
+  const userIds = Array.from(
+    new Set((allMembersRes.data || []).map((m) => String(m.user_id)))
+  );
+  const profiles = await sbGetProfilesByIds(userIds).catch(() => []);
+  const pMap = new Map(profiles.map((p) => [p.userId, p]));
+
+  return roomsRes.data.map((r) => {
+    const rId = String(r.id);
+    const memberProfiles = (allMembersRes.data || [])
+      .filter((m) => String(m.room_id) === rId)
+      .map((m) => pMap.get(String(m.user_id)))
+      .filter((p): p is UserProfile => Boolean(p));
+    return {
+      id: rId,
+      isGroup: Boolean(r.is_group),
+      name: String(r.name || ''),
+      createdBy: String(r.created_by),
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+      members: memberProfiles,
+    };
+  });
+}
+
+export async function sbOpenOrCreateDirectChat(
+  userId: string,
+  peerId: string
+): Promise<ChatRoom> {
+  const rooms = await sbListChatRooms(userId);
+  const existing = rooms.find(
+    (r) =>
+      !r.isGroup &&
+      (r.members || []).length === 2 &&
+      (r.members || []).some((m) => m.userId === peerId)
+  );
+  if (existing) return existing;
+
+  const sb = getSupabase();
+  const { data: created, error } = await sb
+    .from('chat_rooms')
+    .insert({ is_group: false, name: '', created_by: userId })
+    .select('*')
+    .single();
+  if (error || !created) throw new Error(error?.message || 'Gagal membuka obrolan.');
+
+  const roomId = String(created.id);
+  await sb.from('chat_members').insert([
+    { room_id: roomId, user_id: userId, role: 'admin' },
+    { room_id: roomId, user_id: peerId, role: 'member' },
+  ]);
+
+  const refreshed = await sbListChatRooms(userId);
+  return (
+    refreshed.find((r) => r.id === roomId) || {
+      id: roomId,
+      isGroup: false,
+      name: '',
+      createdBy: userId,
+      createdAt: String(created.created_at),
+      updatedAt: String(created.updated_at),
+      members: [],
+    }
+  );
+}
+
+export async function sbCreateGroupChat(
+  userId: string,
+  name: string,
+  memberIds: string[]
+): Promise<ChatRoom> {
+  const cleanName = name.trim();
+  if (!cleanName) throw new Error('Nama grup obrolan wajib diisi.');
+  const sb = getSupabase();
+  const { data: created, error } = await sb
+    .from('chat_rooms')
+    .insert({ is_group: true, name: cleanName, created_by: userId })
+    .select('*')
+    .single();
+  if (error || !created) throw new Error(error?.message || 'Gagal membuat grup.');
+
+  const roomId = String(created.id);
+  const uniqueOthers = Array.from(new Set(memberIds.filter((id) => id && id !== userId)));
+  await sb.from('chat_members').insert([
+    { room_id: roomId, user_id: userId, role: 'admin' },
+    ...uniqueOthers.map((id) => ({ room_id: roomId, user_id: id, role: 'member' })),
+  ]);
+
+  const refreshed = await sbListChatRooms(userId);
+  return (
+    refreshed.find((r) => r.id === roomId) || {
+      id: roomId,
+      isGroup: true,
+      name: cleanName,
+      createdBy: userId,
+      createdAt: String(created.created_at),
+      updatedAt: String(created.updated_at),
+      members: [],
+    }
+  );
+}
+
+function mapChatMessage(row: Record<string, unknown>): ChatMessage {
+  return {
+    id: String(row.id),
+    roomId: String(row.room_id),
+    senderId: String(row.sender_id),
+    content: String(row.content || ''),
+    createdAt: String(row.created_at || new Date().toISOString()),
+  };
+}
+
+export async function sbListChatMessages(roomId: string): Promise<ChatMessage[]> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('chat_messages')
+    .select('*')
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: true })
+    .limit(120);
+  if (error) throw new Error(error.message);
+  return (data || []).map((r) => mapChatMessage(r as Record<string, unknown>));
+}
+
+export async function sbSendChatMessage(
+  roomId: string,
+  senderId: string,
+  content: string
+): Promise<ChatMessage> {
+  const clean = content.trim();
+  if (!clean) throw new Error('Pesan tidak boleh kosong.');
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from('chat_messages')
+    .insert({ room_id: roomId, sender_id: senderId, content: clean })
+    .select('*')
+    .single();
+  if (error || !data) throw new Error(error?.message || 'Gagal mengirim pesan.');
+  await sb
+    .from('chat_rooms')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', roomId);
+  return mapChatMessage(data as Record<string, unknown>);
+}
+
+export function sbSubscribeChatRoom(
+  roomId: string,
+  onNewMessage: (msg: ChatMessage) => void
+): () => void {
+  const sb = getSupabase();
+  const ch = sb
+    .channel(`chat-room-${roomId}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `room_id=eq.${roomId}` },
+      (payload) => {
+        if (payload.new && (payload.new as Record<string, unknown>).id) {
+          onNewMessage(mapChatMessage(payload.new as Record<string, unknown>));
+        }
+      }
+    )
+    .subscribe();
+
+  return () => {
+    sb.removeChannel(ch);
+  };
 }

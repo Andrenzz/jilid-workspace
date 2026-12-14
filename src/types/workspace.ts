@@ -14,7 +14,22 @@ export type BlockType =
   | 'image'
   | 'table'
   | 'gallery'
-  | 'widget';
+  | 'widget'
+  | 'embed';
+
+export type EmbedKind = 'youtube' | 'maps' | 'figma' | 'pdf' | 'web';
+
+export interface BlockComment {
+  id: string;
+  sheetId: string;
+  blockId: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  content: string;
+  resolved?: boolean;
+  createdAt: number;
+}
 
 export interface GalleryCardItem {
   id: string;
@@ -48,6 +63,9 @@ export interface Block {
   tableRows?: string[][];
   galleryItems?: GalleryCardItem[];
   widgetType?: 'clock' | 'pomodoro';
+  embedUrl?: string;
+  embedKind?: EmbedKind;
+  comments?: BlockComment[];
 }
 
 export type DbColumnType = 'text' | 'status' | 'priority' | 'date' | 'checkbox' | 'number';
@@ -105,6 +123,10 @@ export interface Sheet {
   coverUrl?: string;
   pageBg?: PageBackgroundId;
   isPublic?: boolean;
+  publicSlug?: string | null;
+  sharedOwnerId?: string;
+  sharedOwnerName?: string;
+  sharedRole?: 'editor' | 'viewer';
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -225,3 +247,48 @@ export interface AppVersionInfo {
 }
 
 export type ThemeMode = 'light' | 'dark';
+
+export type AppLanguage = 'id' | 'en';
+export type AppFontId = 'editorial' | 'sans' | 'classic' | 'mono';
+export type AppFontSize = 'sm' | 'md' | 'lg';
+export type AppAccentId = 'terracotta' | 'forest' | 'ocean' | 'plum' | 'ink';
+export type MainTabId = 'home' | 'doc' | 'create' | 'friends' | 'profile';
+
+export interface AppPreferences {
+  language: AppLanguage;
+  fontFamily: AppFontId;
+  fontSize: AppFontSize;
+  accent: AppAccentId;
+  wallpaperId: string;
+  wallpaperUrl: string;
+  tourDone: boolean;
+}
+
+export interface SheetCollaborator {
+  id: string;
+  sheetId: string;
+  ownerId: string;
+  collaboratorId: string;
+  role: 'editor' | 'viewer';
+  createdAt: string;
+  profile?: UserProfile;
+}
+
+export interface ChatRoom {
+  id: string;
+  isGroup: boolean;
+  name: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  members?: UserProfile[];
+  lastMessage?: ChatMessage | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  roomId: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
