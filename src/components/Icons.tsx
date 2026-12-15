@@ -274,3 +274,10 @@ export const EmbedIcon: React.FC<IconProps> = ({ size = 16 }) => (
     <path d="M8.5 8L4 12L8.5 16M15.5 8L20 12L15.5 16M13 6L11 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+export const MicIcon: React.FC<IconProps> = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="9" y="3.5" width="6" height="10.5" rx="3" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M5.5 11.5A6.5 6.5 0 0 0 18.5 11.5M12 18V21M9 21H15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);

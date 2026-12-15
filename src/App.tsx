@@ -319,6 +319,12 @@ export const App: React.FC = () => {
   useEffect(() => installTapFeedback(), []);
 
   useEffect(() => {
+    const mainEl = document.getElementById('main-content');
+    if (mainEl) mainEl.scrollTop = 0;
+    window.scrollTo({ top: 0 });
+  }, [activeTab]);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 1024px)');
     const update = () => setIsCompactViewport(mq.matches);
@@ -2629,6 +2635,7 @@ export const App: React.FC = () => {
 
           <QuickCaptureModal
             open={captureModalOpen}
+            language={appPrefs.language}
             activeSheet={activeSheet}
             onCapture={handleQuickCapture}
             onClose={() => setCaptureModalOpen(false)}

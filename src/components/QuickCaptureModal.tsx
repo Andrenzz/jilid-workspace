@@ -1,10 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getLanguageLocale } from '../lib/i18n';
 import { useModalFocusTrap } from '../lib/useModalFocusTrap';
-import type { BlockType, Sheet } from '../types/workspace';
-import { CloseIcon } from './Icons';
+import {
+  ensureBrowserMicPermission,
+  getSpeechRecognitionCtor,
+  isNativeVoicePlatform,
+  startNativeDictation,
+  translateSpeechError,
+  type SpeechRecLike,
+} from '../lib/voiceDictation';
+import type { AppLanguage, BlockType, Sheet } from '../types/workspace';
+import { CloseIcon, MicIcon } from './Icons';
 
 interface QuickCaptureModalProps {
   open: boolean;
+  language?: AppLanguage;
   activeSheet: Sheet | null;
   onCapture: (payload: {
     text: string;
@@ -14,19 +24,9 @@ interface QuickCaptureModalProps {
   onClose: () => void;
 }
 
-interface SpeechRecLike {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
 export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   open,
+  language = 'id',
   activeSheet,
   onCapture,
   onClose,
@@ -42,11 +42,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   const recognitionRef = useRef<SpeechRecLike | null>(null);
   useModalFocusTrap(open, dialogRef, onClose, textareaRef);
 
-  const SpeechCtor =
-    typeof window !== 'undefined'
-      ? ((window as unknown as Record<string, unknown>).SpeechRecognition ||
-          (window as unknown as Record<string, unknown>).webkitSpeechRecognition)
-      : null;
+  const locale = getLanguageLocale(language);
 
   useEffect(() => {
     if (!open && recognitionRef.current) {
@@ -57,19 +53,49 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 
   if (!open) return null;
 
-  const toggleVoice = () => {
+  const appendTranscript = (piece: string) => {
+    const clean = piece.trim();
+    if (!clean) return;
+    setText((prev) => (prev ? `${prev} ${clean}` : clean));
+  };
+
+  const toggleVoice = async () => {
     if (listening && recognitionRef.current) {
       recognitionRef.current.stop();
       setListening(false);
       return;
     }
-    if (typeof SpeechCtor !== 'function') {
-      setSpeechNotice('Browser atau perangkat ini belum mendukung pengenalan suara Web Speech.');
+
+    if (isNativeVoicePlatform()) {
+      setSpeechNotice('');
+      setListening(true);
+      try {
+        const spoken = await startNativeDictation(language, 'Ucapkan catatan cepat...');
+        appendTranscript(spoken);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const translated = translateSpeechError(msg);
+        if (translated) setSpeechNotice(translated);
+      } finally {
+        setListening(false);
+      }
       return;
     }
 
-    const rec = new (SpeechCtor as new () => SpeechRecLike)();
-    rec.lang = 'id-ID';
+    const SpeechCtor = getSpeechRecognitionCtor();
+    if (!SpeechCtor) {
+      setSpeechNotice('Browser ini belum mendukung dikte suara. Gunakan Chrome, Edge, atau aplikasi Android Jilid.');
+      return;
+    }
+
+    const perm = await ensureBrowserMicPermission();
+    if (!perm.ok) {
+      setSpeechNotice(perm.error || 'Izin mikrofon ditolak.');
+      return;
+    }
+
+    const rec = new SpeechCtor();
+    rec.lang = locale;
     rec.continuous = true;
     rec.interimResults = false;
     rec.onresult = (ev) => {
@@ -79,12 +105,13 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
         if (res?.transcript) pieces.push(res.transcript.trim());
       }
       if (pieces.length > 0) {
-        setText((prev) => (prev ? `${prev} ${pieces[pieces.length - 1]}` : pieces[pieces.length - 1]));
+        appendTranscript(pieces[pieces.length - 1]);
       }
     };
-    rec.onerror = () => {
+    rec.onerror = (ev) => {
       setListening(false);
-      setSpeechNotice('Mikrofon tidak dapat diakses atau izin suara ditolak.');
+      const translated = translateSpeechError(ev?.error || '');
+      if (translated) setSpeechNotice(translated);
     };
     rec.onend = () => {
       setListening(false);
@@ -92,7 +119,12 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
     recognitionRef.current = rec;
     setSpeechNotice('');
     setListening(true);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      setSpeechNotice('Gagal memulai perekaman suara. Pastikan mikrofon tidak sedang digunakan aplikasi lain.');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -197,9 +229,10 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
               type="button"
               className={`btn ${listening ? 'btn-danger' : ''}`}
               aria-pressed={listening}
-              onClick={toggleVoice}
+              onClick={() => void toggleVoice()}
             >
-              {listening ? 'Hentikan Dikte Suara' : 'Dikte Suara (id-ID)'}
+              <MicIcon size={15} />
+              <span>{listening ? 'Hentikan Dikte Suara' : `Dikte Suara (${locale})`}</span>
             </button>
           </div>
         </form>

@@ -2378,6 +2378,52 @@ html.is-theme-switching * {
   gap: 16px;
 }
 
+.home-ai-card.is-compact {
+  padding: 14px 16px;
+  gap: 10px;
+}
+
+.home-ai-form-compact {
+  gap: 10px;
+}
+
+.home-ai-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-ai-prompt-row .home-ai-prompt {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.94rem;
+  padding: 8px 11px;
+}
+
+.home-ai-mic-btn,
+.home-ai-detail-btn {
+  flex-shrink: 0;
+  min-height: 40px;
+}
+
+.home-chip-row--scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.home-chip-row--scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.home-chip-row--scroll .home-sample-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 30px;
+  padding: 4px 10px;
+}
+
 .home-ai-head {
   display: flex;
   flex-wrap: wrap;
@@ -4734,6 +4780,143 @@ html[data-wallpaper='custom'] .folio-main {
   font-size: var(--text-xs);
   color: var(--ink-secondary);
   flex: 1;
+}
+
+@media (max-width: 640px) {
+  .create-hub-studio {
+    gap: 8px;
+  }
+
+  .create-hub-studio .home-feed-head h1 {
+    font-size: 1.08rem;
+    line-height: 1.2;
+  }
+
+  .create-hub-studio .home-feed-sub {
+    display: none;
+  }
+
+  .create-quick-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .create-quick-btn {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 44px;
+    padding: 5px 4px;
+    font-size: 0.68rem;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  .home-ai-card.is-compact {
+    padding: 10px;
+    gap: 6px;
+  }
+
+  .home-ai-card.is-compact .create-ai-sub {
+    display: none;
+  }
+
+  .home-ai-card.is-compact .home-ai-title-wrap {
+    display: none;
+  }
+
+  .home-ai-card.is-compact .home-ai-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .home-ai-card.is-compact .modal-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .home-ai-card.is-compact .modal-tabs .btn {
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: 0.78rem;
+    justify-content: center;
+  }
+
+  .home-ai-card.is-compact .home-ai-prompt-row .field-control {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 0.86rem;
+  }
+
+  .home-ai-card.is-compact .home-ai-mic-btn,
+  .home-ai-card.is-compact .home-ai-detail-btn {
+    min-height: 38px;
+    padding: 4px 9px;
+    font-size: 0.78rem;
+  }
+
+  .home-ai-card.is-compact .home-chip-row--scroll .home-sample-chip {
+    min-height: 28px;
+    padding: 3px 9px;
+    font-size: 0.72rem;
+  }
+
+  .home-ai-card.is-compact .home-ai-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .home-ai-card.is-compact .home-ai-repeat-field {
+    grid-column: 1 / -1;
+  }
+
+  .create-tpl-section {
+    gap: 6px;
+  }
+
+  .create-tpl-section .home-feed-section-row h2 {
+    font-size: 0.96rem;
+  }
+
+  .create-tpl-section .home-feed-section-row .btn {
+    min-height: 32px;
+    padding: 4px 9px;
+    font-size: 0.76rem;
+  }
+
+  .create-tpl-section .home-chip-pill {
+    min-height: 30px;
+    padding: 0 11px;
+    font-size: 0.74rem;
+  }
+
+  .create-tpl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .create-tpl-cover {
+    height: 58px;
+  }
+
+  .create-tpl-body {
+    padding: 14px 10px 10px;
+    gap: 4px;
+  }
+
+  .create-tpl-body h3 {
+    font-size: 0.85rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .create-tpl-body p {
+    display: none;
+  }
 }
 
 /* Chat & Groups Hub */

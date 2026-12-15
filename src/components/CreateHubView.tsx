@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { t } from '../lib/i18n';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getLanguageLocale, t } from '../lib/i18n';
 import {
   combineDateTimeMs,
   formatIndonesianDayDate,
@@ -9,12 +9,20 @@ import {
 } from '../lib/smartReminderParser';
 import { TEMPLATE_CATEGORIES, TEMPLATES, type WorkspaceTemplate } from '../lib/templates';
 import { resolveCoverStyle } from '../lib/visualPresets';
+import {
+  ensureBrowserMicPermission,
+  getSpeechRecognitionCtor,
+  isNativeVoicePlatform,
+  startNativeDictation,
+  translateSpeechError,
+  type SpeechRecLike,
+} from '../lib/voiceDictation';
 import type {
   AppLanguage,
   ReminderItem,
   ReminderRepeat,
 } from '../types/workspace';
-import { BellIcon, CaptureIcon, DocIcon, PlusIcon, TableIcon, TemplateIcon } from './Icons';
+import { BellIcon, CaptureIcon, DocIcon, MicIcon, PlusIcon, TableIcon, TemplateIcon } from './Icons';
 
 interface CreateHubViewProps {
   language: AppLanguage;
@@ -78,6 +86,9 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
   const [quickPhoneDraft, setQuickPhoneDraft] = useState(waTargetPhone);
 
   const [tplCat, setTplCat] = useState<string>('Semua');
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecLike | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -86,6 +97,17 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
   useEffect(() => {
     setQuickPhoneDraft(waTargetPhone);
   }, [waTargetPhone]);
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+    };
+  }, []);
+
+  const showReminderDetails =
+    detailsExpanded || aiInput.trim().length > 0 || Boolean(statusMsg) || Boolean(errorMsg);
 
   const applyAiText = (raw: string) => {
     setAiInput(raw);
@@ -100,6 +122,83 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
     setTimeStr(parsed.timeStr);
     setRepeatRule(parsed.repeatRule);
     setDetectedParts(parsed.detectedParts);
+  };
+
+  const handleVoicePrompt = async (mode: 'reminder' | 'note') => {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    const applySpoken = (spoken: string) => {
+      const clean = spoken.trim();
+      if (!clean) return;
+      if (mode === 'reminder') {
+        applyAiText(clean);
+      } else {
+        setNoteInput((prev) => (prev ? `${prev} ${clean}` : clean));
+      }
+    };
+
+    if (isNativeVoicePlatform()) {
+      setErrorMsg('');
+      setListening(true);
+      try {
+        const spoken = await startNativeDictation(
+          language,
+          mode === 'reminder'
+            ? 'Sebutkan jadwal pengingat Anda...'
+            : 'Sebutkan topik catatan otomatis...'
+        );
+        applySpoken(spoken);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const translated = translateSpeechError(msg);
+        if (translated) setErrorMsg(translated);
+      } finally {
+        setListening(false);
+      }
+      return;
+    }
+
+    const SpeechCtor = getSpeechRecognitionCtor();
+    if (!SpeechCtor) {
+      setErrorMsg('Browser ini belum mendukung dikte suara. Gunakan Chrome, Edge, atau aplikasi Android Jilid.');
+      return;
+    }
+
+    const perm = await ensureBrowserMicPermission();
+    if (!perm.ok) {
+      setErrorMsg(perm.error || 'Izin mikrofon ditolak.');
+      return;
+    }
+
+    const rec = new SpeechCtor();
+    rec.lang = getLanguageLocale(language);
+    rec.continuous = false;
+    rec.interimResults = false;
+    rec.onresult = (ev) => {
+      const first = ev.results[0]?.[0]?.transcript;
+      if (first) applySpoken(first);
+    };
+    rec.onerror = (ev) => {
+      setListening(false);
+      const translated = translateSpeechError(ev?.error || '');
+      if (translated) setErrorMsg(translated);
+    };
+    rec.onend = () => {
+      setListening(false);
+    };
+    recognitionRef.current = rec;
+    setErrorMsg('');
+    setListening(true);
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      setErrorMsg('Gagal memulai mikrofon. Periksa izin suara perangkat Anda.');
+    }
   };
 
   const handleScheduleSubmit = async (e: React.FormEvent) => {
@@ -213,13 +312,13 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
         </button>
       </div>
 
-      <div className="home-ai-card">
+      <div className="home-ai-card is-compact">
         <div className="home-ai-head">
           <div className="home-ai-title-wrap">
-            <DocIcon size={18} />
+            <DocIcon size={17} />
             <div>
               <h2>{t(language, 'quickAiTitle')}</h2>
-              <p className="account-sub">{t(language, 'quickAiSub')}</p>
+              <p className="account-sub create-ai-sub">{t(language, 'quickAiSub')}</p>
             </div>
           </div>
 
@@ -252,18 +351,38 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
         </div>
 
         {aiTab === 'reminder' ? (
-          <form className="modal-form" onSubmit={handleScheduleSubmit}>
+          <form className="modal-form home-ai-form-compact" onSubmit={handleScheduleSubmit}>
             <div className="field-group">
-              <label htmlFor="home-ai-input">Tulis jadwal pengingat Anda</label>
-              <input
-                id="home-ai-input"
-                type="text"
-                className="field-control home-ai-prompt"
-                value={aiInput}
-                placeholder="Mis. Ingatkan bayar listrik besok jam 08:30"
-                onChange={(e) => applyAiText(e.target.value)}
-              />
-              <div className="home-chip-row">
+              <div className="home-ai-prompt-row">
+                <input
+                  id="home-ai-input"
+                  aria-label="Tulis jadwal pengingat Anda"
+                  type="text"
+                  className="field-control home-ai-prompt"
+                  value={aiInput}
+                  placeholder="Mis. Ingatkan bayar listrik besok jam 08:30"
+                  onChange={(e) => applyAiText(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className={`btn btn-sm home-ai-mic-btn ${listening ? 'btn-danger' : ''}`}
+                  aria-label="Dikte jadwal dengan suara"
+                  title="Dikte suara"
+                  aria-pressed={listening}
+                  onClick={() => void handleVoicePrompt('reminder')}
+                >
+                  <MicIcon size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm home-ai-detail-btn"
+                  aria-expanded={showReminderDetails}
+                  onClick={() => setDetailsExpanded((v) => !v)}
+                >
+                  {showReminderDetails ? 'Tutup' : 'Detail'}
+                </button>
+              </div>
+              <div className="home-chip-row home-chip-row--scroll">
                 {PROMPT_CHIPS.map((sample) => (
                   <button
                     key={sample}
@@ -287,127 +406,143 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
               )}
             </div>
 
-            <div className="home-ai-grid">
-              <div className="field-group" style={{ gridColumn: '1 / -1' }}>
-                <label htmlFor="home-ai-title">Apa yang diingatkan</label>
-                <input
-                  id="home-ai-title"
-                  type="text"
-                  className="field-control"
-                  value={title}
-                  placeholder="Isi judul pengingat"
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-              </div>
+            {showReminderDetails && (
+              <>
+                <div className="home-ai-grid">
+                  <div className="field-group" style={{ gridColumn: '1 / -1' }}>
+                    <label htmlFor="home-ai-title">Apa yang diingatkan</label>
+                    <input
+                      id="home-ai-title"
+                      type="text"
+                      className="field-control"
+                      value={title}
+                      placeholder="Isi judul pengingat"
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
+                  </div>
 
-              <div className="field-group">
-                <label htmlFor="home-ai-date">
-                  Tanggal ({formatIndonesianDayDate(dateStr)})
-                </label>
-                <input
-                  id="home-ai-date"
-                  type="date"
-                  className="field-control"
-                  value={dateStr}
-                  onChange={(e) => setDateStr(e.target.value)}
-                />
-              </div>
+                  <div className="field-group">
+                    <label htmlFor="home-ai-date">
+                      Tanggal ({formatIndonesianDayDate(dateStr)})
+                    </label>
+                    <input
+                      id="home-ai-date"
+                      type="date"
+                      className="field-control"
+                      value={dateStr}
+                      onChange={(e) => setDateStr(e.target.value)}
+                    />
+                  </div>
 
-              <div className="field-group">
-                <label htmlFor="home-ai-time">Jam &amp; Menit</label>
-                <input
-                  id="home-ai-time"
-                  type="time"
-                  className="field-control"
-                  value={timeStr}
-                  onChange={(e) => setTimeStr(e.target.value)}
-                />
-              </div>
+                  <div className="field-group">
+                    <label htmlFor="home-ai-time">Jam &amp; Menit</label>
+                    <input
+                      id="home-ai-time"
+                      type="time"
+                      className="field-control"
+                      value={timeStr}
+                      onChange={(e) => setTimeStr(e.target.value)}
+                    />
+                  </div>
 
-              <div className="field-group">
-                <label htmlFor="home-ai-repeat">Ulangi</label>
-                <select
-                  id="home-ai-repeat"
-                  className="field-control"
-                  value={repeatRule}
-                  onChange={(e) => setRepeatRule(e.target.value as ReminderRepeat)}
-                >
-                  <option value="none">Sekali saja</option>
-                  <option value="daily">Setiap hari</option>
-                  <option value="weekly">Setiap minggu</option>
-                </select>
-              </div>
-            </div>
+                  <div className="field-group home-ai-repeat-field">
+                    <label htmlFor="home-ai-repeat">Ulangi</label>
+                    <select
+                      id="home-ai-repeat"
+                      className="field-control"
+                      value={repeatRule}
+                      onChange={(e) => setRepeatRule(e.target.value as ReminderRepeat)}
+                    >
+                      <option value="none">Sekali saja</option>
+                      <option value="daily">Setiap hari</option>
+                      <option value="weekly">Setiap minggu</option>
+                    </select>
+                  </div>
+                </div>
 
-            <label className="check-inline">
-              <input
-                id="home-ai-wa"
-                type="checkbox"
-                checked={sendWhatsapp}
-                onChange={(e) => setSendWhatsapp(e.target.checked)}
-              />
-              <span>
-                Kirim peringatan ke WhatsApp{waTargetPhone ? ` (${waTargetPhone})` : ''}
-              </span>
-            </label>
-
-            {sendWhatsapp && !waTargetPhone && (
-              <div className="account-box">
-                <label htmlFor="home-ai-wa-phone">Nomor WhatsApp Tujuan (belum diatur)</label>
-                <div className="home-inline-wa-row">
+                <label className="check-inline">
                   <input
-                    id="home-ai-wa-phone"
-                    type="tel"
-                    className="field-control"
-                    value={quickPhoneDraft}
-                    placeholder="081234567890"
-                    onChange={(e) => setQuickPhoneDraft(e.target.value)}
+                    id="home-ai-wa"
+                    type="checkbox"
+                    checked={sendWhatsapp}
+                    onChange={(e) => setSendWhatsapp(e.target.checked)}
                   />
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={busy || !quickPhoneDraft.trim()}
-                    onClick={handleSaveInlinePhone}
-                  >
-                    Simpan Nomor
+                  <span>
+                    Kirim peringatan ke WhatsApp{waTargetPhone ? ` (${waTargetPhone})` : ''}
+                  </span>
+                </label>
+
+                {sendWhatsapp && !waTargetPhone && (
+                  <div className="account-box">
+                    <label htmlFor="home-ai-wa-phone">Nomor WhatsApp Tujuan (belum diatur)</label>
+                    <div className="home-inline-wa-row">
+                      <input
+                        id="home-ai-wa-phone"
+                        type="tel"
+                        className="field-control"
+                        value={quickPhoneDraft}
+                        placeholder="081234567890"
+                        onChange={(e) => setQuickPhoneDraft(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={busy || !quickPhoneDraft.trim()}
+                        onClick={handleSaveInlinePhone}
+                      >
+                        Simpan Nomor
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {statusMsg && (
+                  <div role="status" className="alert-box alert-box--ok">
+                    {statusMsg}
+                  </div>
+                )}
+                {errorMsg && (
+                  <div role="alert" className="alert-box alert-box--err">
+                    {errorMsg}
+                  </div>
+                )}
+
+                <div className="home-ai-actions">
+                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                    {busy ? 'Menyimpan...' : 'Simpan & Jadwalkan Pengingat'}
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={onOpenReminders}>
+                    Setelan Bot WhatsApp
                   </button>
                 </div>
-              </div>
+              </>
             )}
-
-            {statusMsg && (
-              <div role="status" className="alert-box alert-box--ok">
-                {statusMsg}
-              </div>
-            )}
-            {errorMsg && (
-              <div role="alert" className="alert-box alert-box--err">
-                {errorMsg}
-              </div>
-            )}
-
-            <div className="home-ai-actions">
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Menyimpan...' : 'Simpan & Jadwalkan Pengingat'}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={onOpenReminders}>
-                Setelan Bot WhatsApp
-              </button>
-            </div>
           </form>
         ) : (
-          <form className="modal-form" onSubmit={handleNoteSubmit}>
+          <form className="modal-form home-ai-form-compact" onSubmit={handleNoteSubmit}>
             <div className="field-group">
-              <label htmlFor="home-ai-note-input">Topik atau daftar hal yang ingin ditulis</label>
-              <textarea
-                id="home-ai-note-input"
-                rows={3}
-                className="field-control"
-                value={noteInput}
-                placeholder="Mis. Persiapan ujian akhir, rangkum bab 1 sampai 4, dan latihan soal"
-                onChange={(e) => setNoteInput(e.target.value)}
-              />
-              <div className="home-chip-row">
+              <div className="home-ai-prompt-row">
+                <input
+                  id="home-ai-note-input"
+                  aria-label="Topik atau daftar hal yang ingin ditulis"
+                  type="text"
+                  className="field-control home-ai-prompt"
+                  value={noteInput}
+                  placeholder="Mis. Persiapan ujian akhir, rangkum bab 1 sampai 4"
+                  onChange={(e) => setNoteInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className={`btn btn-sm home-ai-mic-btn ${listening ? 'btn-danger' : ''}`}
+                  aria-label="Dikte catatan dengan suara"
+                  title="Dikte suara"
+                  aria-pressed={listening}
+                  onClick={() => void handleVoicePrompt('note')}
+                >
+                  <MicIcon size={16} />
+                </button>
+              </div>
+              <div className="home-chip-row home-chip-row--scroll">
                 {NOTE_CHIPS.map((sample) => (
                   <button
                     key={sample}
@@ -428,49 +563,13 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
             )}
 
             <div className="home-ai-actions">
-              <button type="submit" className="btn btn-primary" disabled={busy}>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
                 Buat Lembar Otomatis
               </button>
             </div>
           </form>
         )}
       </div>
-
-      {activeReminders.length > 0 && (
-        <article className="home-panel">
-          <div className="home-panel-head">
-            <h2>Pengingat Aktif ({activeReminders.length})</h2>
-            <button type="button" className="btn btn-sm" onClick={onOpenReminders}>
-              Kelola Semua
-            </button>
-          </div>
-          <ul className="home-rem-list">
-            {activeReminders.map((rem) => (
-              <li key={rem.id} className="home-rem-item">
-                <div className="home-rem-main">
-                  <strong>{rem.title}</strong>
-                  <span className="account-sub">
-                    {new Date(rem.dueAt).toLocaleString('id-ID', {
-                      weekday: 'short',
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  onClick={() => onUpdateReminder(rem.id, { status: 'done' })}
-                >
-                  Selesai
-                </button>
-              </li>
-            ))}
-          </ul>
-        </article>
-      )}
 
       <section className="create-tpl-section" aria-label="Rekomendasi Template Visual">
         <div className="home-feed-section-row">
@@ -516,6 +615,42 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
           ))}
         </div>
       </section>
+
+      {activeReminders.length > 0 && (
+        <article className="home-panel">
+          <div className="home-panel-head">
+            <h2>Pengingat Aktif ({activeReminders.length})</h2>
+            <button type="button" className="btn btn-sm" onClick={onOpenReminders}>
+              Kelola Semua
+            </button>
+          </div>
+          <ul className="home-rem-list">
+            {activeReminders.map((rem) => (
+              <li key={rem.id} className="home-rem-item">
+                <div className="home-rem-main">
+                  <strong>{rem.title}</strong>
+                  <span className="account-sub">
+                    {new Date(rem.dueAt).toLocaleString('id-ID', {
+                      weekday: 'short',
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => onUpdateReminder(rem.id, { status: 'done' })}
+                >
+                  Selesai
+                </button>
+              </li>
+            ))}
+          </ul>
+        </article>
+      )}
     </section>
   );
 };

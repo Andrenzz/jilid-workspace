@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(JilidUpdaterPlugin.class);
         registerPlugin(JilidNotifyPlugin.class);
+        registerPlugin(JilidVoicePlugin.class);
         super.onCreate(savedInstanceState);
 
         getWindow().getDecorView().setBackgroundColor(Color.parseColor("#EFE8DC"));
