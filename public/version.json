@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "2.0.3",
-  "buildNumber": 113,
-  "nativeApkBuild": 113,
+  "version": "2.0.4",
+  "buildNumber": 114,
+  "nativeApkBuild": 114,
   "releaseDate": "2026-12-15",
-  "changelog": "Jilid 2.0.3: Dikte suara native Android (izin mikrofon & Speech Recognizer) serta tampilan tab Tambah & Rekomendasi Template yang jauh lebih ringkas dan langsung terlihat di layar HP.",
+  "changelog": "Jilid 2.0.4: Pusat Notifikasi khusus tombol Lonceng, perbaikan reconnect Bot WhatsApp & Alarm Android presisi, tabel & checklist langsung edit di Mode Baca, verifikasi OTP & peringatan perangkat baru via Resend, popup keluar full animasi, dan gulir halus 60fps.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

@@ -7,6 +7,7 @@ import { BlockEditor } from './components/BlockEditor';
 import { CommandPalette } from './components/CommandPalette';
 import { CreateHubView } from './components/CreateHubView';
 import { DatabaseView } from './components/DatabaseView';
+import { ExitAppModal } from './components/ExitAppModal';
 import { FlashcardModal } from './components/FlashcardModal';
 import { FocusTimerModal } from './components/FocusTimerModal';
 import { FriendsChatView } from './components/FriendsChatView';
@@ -16,6 +17,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { KnowledgeGraphModal } from './components/KnowledgeGraphModal';
 import { LaunchSplash } from './components/LaunchSplash';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import {
   ProfileSettingsView,
@@ -45,7 +47,11 @@ import {
 import { decryptSheetPayload, encryptSheetPayload } from './lib/cryptoLock';
 import { getLanguageDir } from './lib/i18n';
 import { installTapFeedback } from './lib/tapFeedback';
-import { sendWelcomeEmail } from './lib/welcomeEmail';
+import {
+  isKnownDeviceForUser,
+  markDeviceKnownForUser,
+  sendWelcomeEmail,
+} from './lib/welcomeEmail';
 import {
   cancelDeviceReminderNotification,
   scheduleDeviceReminderNotification,
@@ -133,6 +139,8 @@ import {
 } from './lib/syncClient';
 import { instantiateTemplate, type WorkspaceTemplate } from './lib/templates';
 import type {
+  AppNotificationCategory,
+  AppNotificationItem,
   AppPreferences,
   AppVersionInfo,
   AuthSession,
@@ -179,7 +187,14 @@ export const App: React.FC = () => {
   const [flashcardModalOpen, setFlashcardModalOpen] = useState(false);
   const [captureModalOpen, setCaptureModalOpen] = useState(false);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
+  const [notifCenterOpen, setNotifCenterOpen] = useState(false);
+  const [notifHistory, setNotifHistory] = useState<AppNotificationItem[]>([]);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [backHintToast, setBackHintToast] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const lastBackPressRef = useRef(0);
+  const notifHistoryRef = useRef<AppNotificationItem[]>([]);
+  notifHistoryRef.current = notifHistory;
   const [lockModalOpen, setLockModalOpen] = useState(false);
   const [shareModalMode, setShareModalMode] = useState<'share' | 'history' | null>(null);
   const [activeTab, setActiveTab] = useState<MainTabId>('home');
@@ -290,8 +305,136 @@ export const App: React.FC = () => {
     toastTimerRef.current = window.setTimeout(() => setToastMsg(''), 3400);
   }, []);
 
-  const triggerBrowserNotification = useCallback((title: string, body: string) => {
-    void sendDeviceNotification(title, body, undefined, notifSoundRef.current);
+  const pushNotifHistory = useCallback(
+    (
+      category: AppNotificationCategory,
+      title: string,
+      body: string,
+      meta?: AppNotificationItem['meta']
+    ) => {
+      const entry: AppNotificationItem = {
+        id: makeId('ntf'),
+        category,
+        title,
+        body,
+        createdAt: Date.now(),
+        read: false,
+        meta,
+      };
+      const next = [entry, ...notifHistoryRef.current].slice(0, 60);
+      notifHistoryRef.current = next;
+      setNotifHistory(next);
+      void setKv('notifHistory', next);
+    },
+    []
+  );
+
+  const triggerBrowserNotification = useCallback(
+    (title: string, body: string, meta?: AppNotificationItem['meta']) => {
+      void sendDeviceNotification(title, body, meta?.reminderId, notifSoundRef.current);
+      pushNotifHistory('reminder', title, body, meta);
+    },
+    [pushNotifHistory]
+  );
+
+  const hardwareBackRef = useRef<() => void>(() => {});
+  hardwareBackRef.current = () => {
+    if (exitModalOpen) {
+      setExitModalOpen(false);
+      return;
+    }
+    if (notifCenterOpen) {
+      setNotifCenterOpen(false);
+      return;
+    }
+    if (reminderModalOpen) {
+      setReminderModalOpen(false);
+      return;
+    }
+    if (updateModalOpen) {
+      setUpdateModalOpen(false);
+      return;
+    }
+    if (paletteOpen) {
+      setPaletteOpen(false);
+      return;
+    }
+    if (templateModalOpen) {
+      setTemplateModalOpen(false);
+      return;
+    }
+    if (captureModalOpen) {
+      setCaptureModalOpen(false);
+      return;
+    }
+    if (graphModalOpen) {
+      setGraphModalOpen(false);
+      return;
+    }
+    if (focusModalOpen) {
+      setFocusModalOpen(false);
+      return;
+    }
+    if (flashcardModalOpen) {
+      setFlashcardModalOpen(false);
+      return;
+    }
+    if (lockModalOpen) {
+      setLockModalOpen(false);
+      return;
+    }
+    if (shareModalMode) {
+      setShareModalMode(null);
+      return;
+    }
+    if (syncModalOpen) {
+      setSyncModalOpen(false);
+      return;
+    }
+    if (setPasswordModalOpen) {
+      setSetPasswordModalOpen(false);
+      return;
+    }
+    if (drawerOpenMobile) {
+      setDrawerOpenMobile(false);
+      return;
+    }
+    if (activeTab !== 'home') {
+      setActiveTab('home');
+      return;
+    }
+    const now = Date.now();
+    if (now - lastBackPressRef.current <= 2500) {
+      lastBackPressRef.current = 0;
+      setBackHintToast(false);
+      setExitModalOpen(true);
+      return;
+    }
+    lastBackPressRef.current = now;
+    setBackHintToast(true);
+    window.setTimeout(() => {
+      if (Date.now() - lastBackPressRef.current >= 2400) {
+        setBackHintToast(false);
+      }
+    }, 2500);
+  };
+
+  useEffect(() => {
+    const onCustomBack = () => hardwareBackRef.current();
+    window.addEventListener('jilid:hardware-back', onCustomBack);
+
+    let capBackPromise: Promise<{ remove: () => Promise<void> }> | null = null;
+    if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('App')) {
+      capBackPromise = CapApp.addListener('backButton', () => {
+        hardwareBackRef.current();
+      });
+    }
+    return () => {
+      window.removeEventListener('jilid:hardware-back', onCustomBack);
+      if (capBackPromise) {
+        capBackPromise.then((h) => h.remove()).catch(() => {});
+      }
+    };
   }, []);
 
   useEffect(() => installTapFeedback(), []);
@@ -355,6 +498,7 @@ export const App: React.FC = () => {
           storedIntroSound,
           storedProfile,
           storedPrefs,
+          storedNotifs,
         ] = await Promise.all([
           getAllSheets(),
           getKv<ThemeMode>('theme', 'light'),
@@ -373,6 +517,7 @@ export const App: React.FC = () => {
           getKv<boolean>('introSoundEnabled', true),
           getKv<UserProfile | null>('userProfile', null),
           getKv<Partial<AppPreferences> | null>('appPrefs', null),
+          getKv<AppNotificationItem[]>('notifHistory', []),
         ]);
 
         if (cancelled) return;
@@ -443,6 +588,7 @@ export const App: React.FC = () => {
         if (typeof storedIntroSound === 'boolean') setIntroSoundEnabled(storedIntroSound);
         if (storedProfile) setLocalProfileDraft(storedProfile);
         if (storedPrefs) setAppPrefs((prev) => ({ ...prev, ...storedPrefs }));
+        if (Array.isArray(storedNotifs)) setNotifHistory(storedNotifs);
         setDeviceId(resolvedDeviceId);
         setPendingIds(storedPending);
         setLastSyncAt(storedLastSync);
@@ -571,6 +717,12 @@ export const App: React.FC = () => {
           ) {
             localStorage.setItem('jilid_announced_native_build', announceKey);
             setUpdateModalOpen(true);
+            pushNotifHistory(
+              'system',
+              `Pembaruan Jilid v${remoteVer?.version || ''} Tersedia`,
+              remoteVer?.changelog || 'Unduh dan pasang langsung tanpa hapus data.',
+              { action: 'updates' }
+            );
             announce(
               `Pembaruan APK v${remoteVer?.version || ''} tersedia. Perbarui aplikasi agar tampilan HP tidak tertutup bar notifikasi.`
             );
@@ -663,11 +815,22 @@ export const App: React.FC = () => {
             welcomeEmailSentRef.current !== nextSess.token
           ) {
             welcomeEmailSentRef.current = nextSess.token;
+            const curDevId = deviceIdRef.current || 'dev_default';
+            const isNewDev = !isKnownDeviceForUser(nextSess.user.id, curDevId);
+            markDeviceKnownForUser(nextSess.user.id, curDevId);
             void sendWelcomeEmail({
               email: nextSess.user.email,
               name: nextSess.user.name,
-              type: 'login',
+              type: isNewDev ? 'new_device' : 'login',
             });
+            if (isNewDev) {
+              pushNotifHistory(
+                'system',
+                'Login Perangkat Baru Terdeteksi',
+                `Akun ${nextSess.user.email} masuk di perangkat baru ini.`,
+                { action: 'profile' }
+              );
+            }
           }
         }
       } else if (event === 'SIGNED_OUT') {
@@ -775,7 +938,11 @@ export const App: React.FC = () => {
         });
       }
 
-      triggerBrowserNotification(`Pengingat: ${first.title}`, first.notes || 'Waktunya tugas ini.');
+      triggerBrowserNotification(
+        `Pengingat: ${first.title}`,
+        first.notes || 'Waktunya tugas ini.',
+        { reminderId: first.id, action: 'reminders' }
+      );
     }, 5000);
 
     return () => window.clearInterval(interval);
@@ -1804,7 +1971,25 @@ export const App: React.FC = () => {
       ? await sbLogin(email, password)
       : await loginAccount(url, { email, password });
     welcomeEmailSentRef.current = auth.token;
-    void sendWelcomeEmail({ email: auth.user.email, name: auth.user.name, type: 'login' });
+    const curDevId = deviceIdRef.current || 'dev_default';
+    const isNewDev = !isKnownDeviceForUser(auth.user.id, curDevId);
+    markDeviceKnownForUser(auth.user.id, curDevId);
+    void sendWelcomeEmail({
+      email: auth.user.email,
+      name: auth.user.name,
+      type: isNewDev ? 'new_device' : 'login',
+    });
+    if (isNewDev) {
+      pushNotifHistory(
+        'system',
+        'Login Perangkat Baru Terdeteksi',
+        `Masuk dari perangkat baru pada ${new Date().toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        })} WIB.`,
+        { action: 'profile' }
+      );
+    }
     await completeSessionLogin(auth, url, `Masuk sebagai ${auth.user.name}.`);
   };
 
@@ -1826,6 +2011,7 @@ export const App: React.FC = () => {
         return;
       }
       welcomeEmailSentRef.current = res.session.token;
+      markDeviceKnownForUser(res.session.user.id, deviceIdRef.current || 'dev_default');
       void sendWelcomeEmail({
         email: res.session.user.email,
         name: res.session.user.name,
@@ -1836,6 +2022,7 @@ export const App: React.FC = () => {
     }
     const auth = await registerAccount(url, { name, email, password });
     welcomeEmailSentRef.current = auth.token;
+    markDeviceKnownForUser(auth.user.id, deviceIdRef.current || 'dev_default');
     void sendWelcomeEmail({ email: auth.user.email, name: auth.user.name, type: 'register' });
     await completeSessionLogin(auth, url, `Akun ${auth.user.name} dibuat dan disinkronkan.`);
   };
@@ -2176,7 +2363,12 @@ export const App: React.FC = () => {
               onToggleInspector={() => setInspectorOpen((v) => !v)}
               onOpenSearch={() => setPaletteOpen(true)}
               onOpenTemplates={() => setTemplateModalOpen(true)}
-              onOpenReminders={() => setReminderModalOpen(true)}
+              onOpenNotifications={() => setNotifCenterOpen(true)}
+              unreadNotifCount={
+                notifHistory.filter((n) => !n.read).length +
+                pendingFriendCount +
+                (hasAppUpdate ? 1 : 0)
+              }
               pendingReminderCount={pendingReminderCount}
               onOpenFocus={() => setFocusModalOpen(true)}
               onOpenSync={() => setSyncModalOpen(true)}
@@ -2340,8 +2532,8 @@ export const App: React.FC = () => {
                 )}
 
                 <div
-                  key={activeTab === 'doc' ? `doc-${activeSheet?.id || 'empty'}` : activeTab}
-                  className="tab-view-enter"
+                  key={`${activeTab}-${activeTab === 'doc' ? activeSheet?.id || 'empty' : profileSubTab}-${isEditingSheet ? 'edit' : 'read'}`}
+                  className="tab-view-enter view-stage-enter"
                 >
                 {activeTab === 'home' ? (
                   <HomeDashboard
@@ -2516,6 +2708,7 @@ export const App: React.FC = () => {
                           <SheetViewMode
                             sheet={activeSheet}
                             allSheets={sheets}
+                            readOnly={activeSheet.sharedRole === 'viewer'}
                             sheetComments={mergedBlockComments}
                             onChangeBlocks={handleChangeBlocks}
                             onEnterEdit={() => {
@@ -2731,6 +2924,54 @@ export const App: React.FC = () => {
             open={updateModalOpen}
             onClose={() => setUpdateModalOpen(false)}
             serverUrl={serverUrl}
+            userEmail={session?.user.email || ''}
+            userName={localProfileDraft.displayName || session?.user.name || ''}
+          />
+
+          <NotificationCenterModal
+            open={notifCenterOpen}
+            notifications={notifHistory}
+            reminders={reminders}
+            pendingFriendCount={pendingFriendCount}
+            hasAppUpdate={hasAppUpdate}
+            onClose={() => setNotifCenterOpen(false)}
+            onMarkAllRead={() => {
+              const next = notifHistory.map((n) => ({ ...n, read: true }));
+              setNotifHistory(next);
+              void setKv('notifHistory', next);
+            }}
+            onClearHistory={() => {
+              setNotifHistory([]);
+              void setKv('notifHistory', []);
+            }}
+            onMarkOneRead={(id) => {
+              const next = notifHistory.map((n) => (n.id === id ? { ...n, read: true } : n));
+              setNotifHistory(next);
+              void setKv('notifHistory', next);
+            }}
+            onOpenNewReminder={() => setReminderModalOpen(true)}
+            onOpenSoundSettings={() => {
+              setProfileSubTab('sound');
+              setActiveTab('profile');
+            }}
+            onOpenFriends={() => setActiveTab('friends')}
+            onOpenUpdates={() => setUpdateModalOpen(true)}
+            onMarkReminderDone={(id) => void handleUpdateReminder(id, { status: 'done' })}
+            onRetryWa={handleRetryReminderWa}
+          />
+
+          <ExitAppModal
+            open={exitModalOpen}
+            savedCount={sheets.filter((s) => s.deletedAt === null).length}
+            onStay={() => setExitModalOpen(false)}
+            onExit={() => {
+              setExitModalOpen(false);
+              if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('App')) {
+                void CapApp.exitApp().catch(() => window.close());
+              } else {
+                announce('Semua catatan sudah tersimpan aman.');
+              }
+            }}
           />
 
           <SetPasswordPromptModal
@@ -2777,6 +3018,11 @@ export const App: React.FC = () => {
           />
 
           <div aria-live="polite" aria-atomic="true">
+            {backHintToast && (
+              <div className="back-exit-toast" role="status">
+                Ketuk kembali sekali lagi untuk keluar dari Jilid
+              </div>
+            )}
             {toastMsg && <div className="toast-banner">{toastMsg}</div>}
           </div>
         </div>

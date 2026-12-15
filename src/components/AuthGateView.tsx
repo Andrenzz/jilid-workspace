@@ -10,6 +10,7 @@ import {
   setRememberMe,
 } from '../lib/supabaseClient';
 import { fetchAuthConfig } from '../lib/syncClient';
+import { requestEmailOtp, verifyEmailOtp } from '../lib/welcomeEmail';
 import type { AppLanguage, AuthConfigInfo, ThemeMode } from '../types/workspace';
 import { GoogleMark, JilidMark, SunMoonIcon } from './Icons';
 
@@ -47,7 +48,16 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   const [googlePwNeeded, setGooglePwNeeded] = useState(false);
   const [okMsg, setOkMsg] = useState('');
   const [showMagicLink, setShowMagicLink] = useState(false);
+  const [otpChallenge, setOtpChallenge] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const emailInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return undefined;
+    const tmr = window.setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(tmr);
+  }, [otpCooldown]);
 
   useEffect(() => {
     if (cloudMode) {
@@ -67,6 +77,14 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
       });
   }, [cloudMode, serverUrl]);
 
+  const completeAuthAction = async () => {
+    if (authTab === 'login') {
+      await onLogin(email.trim(), password, rememberMe);
+    } else {
+      await onRegister(name.trim() || 'Pengguna Jilid', email.trim(), password, rememberMe);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -75,11 +93,39 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
     setOkMsg('');
     setRememberMe(rememberMe);
     try {
-      if (authTab === 'login') {
-        await onLogin(email.trim(), password, rememberMe);
-      } else {
-        await onRegister(name.trim() || 'Pengguna Jilid', email.trim(), password, rememberMe);
+      if (otpChallenge) {
+        const check = await verifyEmailOtp({
+          email: email.trim(),
+          purpose: authTab,
+          code: otpCode,
+          challengeToken: otpChallenge,
+        });
+        if (!check.ok) {
+          setErrorMsg(check.error || 'Kode verifikasi salah atau kedaluwarsa.');
+          return;
+        }
+        await completeAuthAction();
+        return;
       }
+
+      if (cloudMode) {
+        const otpRes = await requestEmailOtp({
+          email: email.trim(),
+          purpose: authTab,
+          name: name.trim(),
+        });
+        if (otpRes.sent && otpRes.challengeToken) {
+          setOtpChallenge(otpRes.challengeToken);
+          setOtpCode('');
+          setOtpCooldown(45);
+          setOkMsg(
+            `Kode verifikasi 6 digit telah dikirim ke ${email.trim().toLowerCase()} lewat Resend. Cek kotak masuk atau folder spam Anda.`
+          );
+          return;
+        }
+      }
+
+      await completeAuthAction();
     } catch (err) {
       const coded = (err as { code?: string })?.code;
       if (coded === 'google_no_password') {
@@ -89,6 +135,28 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal memproses akun. Periksa data lalu coba lagi.'
       );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (otpCooldown > 0 || busy) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      const otpRes = await requestEmailOtp({
+        email: email.trim(),
+        purpose: authTab,
+        name: name.trim(),
+      });
+      if (otpRes.sent && otpRes.challengeToken) {
+        setOtpChallenge(otpRes.challengeToken);
+        setOtpCooldown(45);
+        setOkMsg(`Kode verifikasi baru dikirim ke ${email.trim().toLowerCase()}.`);
+      } else {
+        setErrorMsg(otpRes.reason || 'Belum bisa mengirim ulang kode saat ini.');
+      }
     } finally {
       setBusy(false);
     }
@@ -194,6 +262,8 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                 setAuthTab('login');
                 setErrorMsg('');
                 setGooglePwNeeded(false);
+                setOtpChallenge('');
+                setOtpCode('');
               }}
             >
               {t(language, 'authTabLogin')}
@@ -207,6 +277,8 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                 setAuthTab('register');
                 setErrorMsg('');
                 setGooglePwNeeded(false);
+                setOtpChallenge('');
+                setOtpCode('');
               }}
             >
               {t(language, 'authTabRegister')}
@@ -297,9 +369,52 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
               </div>
             )}
 
+            {otpChallenge && (
+              <div className="account-box view-stage-enter">
+                <label htmlFor="auth-otp-input">Kode Verifikasi Email (6 Digit)</label>
+                <input
+                  id="auth-otp-input"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  className="field-control otp-code-input"
+                  value={otpCode}
+                  placeholder="123456"
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={otpCooldown > 0 || busy}
+                    onClick={handleResendOtp}
+                  >
+                    {otpCooldown > 0 ? `Kirim Ulang (${otpCooldown}d)` : 'Kirim Ulang Kode'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setOtpChallenge('');
+                      setOtpCode('');
+                      setOkMsg('');
+                    }}
+                  >
+                    Ubah Email
+                  </button>
+                </div>
+              </div>
+            )}
+
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {busy
                 ? t(language, 'processingLabel')
+                : otpChallenge
+                ? authTab === 'login'
+                  ? 'Verifikasi Kode & Masuk'
+                  : 'Verifikasi Kode & Daftar'
                 : authTab === 'login'
                 ? t(language, 'loginOpenHomeBtn')
                 : t(language, 'registerOpenHomeBtn')}

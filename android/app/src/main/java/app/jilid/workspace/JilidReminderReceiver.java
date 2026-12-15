@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -166,6 +167,25 @@ public class JilidReminderReceiver extends BroadcastReceiver {
             EXTRA_NOTIFICATION_ID,
             (int) (System.currentTimeMillis() & 0x7fffffff)
         );
-        showNotificationNow(context, notifId, title, body, sound);
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wl = pm != null
+            ? pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jilid:ReminderWakeLock")
+            : null;
+        if (wl != null) {
+            try {
+                wl.acquire(5000L);
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            showNotificationNow(context, notifId, title, body, sound);
+        } finally {
+            if (wl != null && wl.isHeld()) {
+                try {
+                    wl.release();
+                } catch (Exception ignored) {
+                }
+            }
+        }
     }
 }

@@ -17,6 +17,7 @@ import {
 } from '../lib/nativeUpdater';
 import { fetchAppVersion } from '../lib/syncClient';
 import { useModalFocusTrap } from '../lib/useModalFocusTrap';
+import { sendWelcomeEmail } from '../lib/welcomeEmail';
 import type { AppVersionInfo } from '../types/workspace';
 import { CloseIcon } from './Icons';
 
@@ -24,13 +25,21 @@ interface UpdateModalProps {
   open: boolean;
   onClose: () => void;
   serverUrl: string;
+  userEmail?: string;
+  userName?: string;
 }
 
 function formatMb(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1);
 }
 
-export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverUrl }) => {
+export const UpdateModal: React.FC<UpdateModalProps> = ({
+  open,
+  onClose,
+  serverUrl,
+  userEmail,
+  userName,
+}) => {
   const [remoteInfo, setRemoteInfo] = useState<AppVersionInfo | null>(null);
   const [hasWaitingSw, setHasWaitingSw] = useState(false);
   const [installedNative, setInstalledNative] = useState<InstalledNativeInfo>({
@@ -294,6 +303,40 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ open, onClose, serverU
             <button type="button" className="btn" disabled={checking || downloading} onClick={runCheck}>
               {checking ? 'Memeriksa...' : 'Cek Pembaruan Sekarang'}
             </button>
+
+            {userEmail && (
+              <button
+                type="button"
+                className="btn"
+                disabled={checking || downloading}
+                onClick={async () => {
+                  setStatusMsg('Mengirim ringkasan pembaruan ke email Anda...');
+                  setErrorMsg('');
+                  const res = await sendWelcomeEmail({
+                    email: userEmail,
+                    name: userName || userEmail.split('@')[0],
+                    type: 'release_update',
+                    version: remoteInfo?.version || CLIENT_APP_VERSION,
+                    highlights: [
+                      remoteInfo?.changelog ||
+                        'Pusat Notifikasi Lonceng, Perbaikan Bot WA & Alarm Android, Tabel/Checklist Mode Baca, Exit Popup Animasi & 60fps Smooth Scroll.',
+                    ],
+                    apkUrl: remoteInfo?.apkUrl,
+                    desktopUrl: remoteInfo?.desktopUrl,
+                  });
+                  if (res.sent) {
+                    setStatusMsg(`Ringkasan pembaruan dikirim ke ${userEmail} lewat Resend.`);
+                  } else {
+                    setErrorMsg(
+                      res.reason ||
+                        'Email belum dapat dikirim saat ini (periksa konfigurasi domain/Resend).'
+                    );
+                  }
+                }}
+              >
+                Kirim Info Update ke Email
+              </button>
+            )}
 
             {remoteInfo?.apkUrl && !canAndroidNative && (
               <a

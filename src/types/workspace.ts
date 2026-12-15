@@ -292,3 +292,19 @@ export interface ChatMessage {
   content: string;
   createdAt: string;
 }
+
+export type AppNotificationCategory = 'reminder' | 'social' | 'system';
+
+export interface AppNotificationItem {
+  id: string;
+  category: AppNotificationCategory;
+  title: string;
+  body: string;
+  createdAt: number;
+  read: boolean;
+  meta?: {
+    reminderId?: string;
+    waStatus?: ReminderItem['waStatus'];
+    action?: 'reminders' | 'friends' | 'updates' | 'profile';
+  };
+}

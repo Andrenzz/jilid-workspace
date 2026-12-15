@@ -7,6 +7,7 @@ import { GalleryBlockView, InlinePomodoroWidget, LiveClockWidget } from './Notio
 interface SheetViewModeProps {
   sheet: Sheet;
   allSheets: Sheet[];
+  readOnly?: boolean;
   sheetComments?: BlockComment[];
   onChangeBlocks: (blocks: Block[]) => void;
   onEnterEdit: () => void;
@@ -106,6 +107,7 @@ function renderInlineRich(
 export const SheetViewMode: React.FC<SheetViewModeProps> = ({
   sheet,
   allSheets,
+  readOnly = false,
   sheetComments = [],
   onChangeBlocks,
   onEnterEdit,
@@ -133,8 +135,41 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
         !b.content.trim()
     );
 
+  const updateBlockById = (id: string, patch: Partial<Block>) => {
+    if (readOnly) return;
+    onChangeBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  };
+
   const toggleTodoAt = (id: string, checked: boolean) => {
-    onChangeBlocks(blocks.map((b) => (b.id === id ? { ...b, checked } : b)));
+    updateBlockById(id, { checked });
+  };
+
+  const insertInlineTable = () => {
+    if (readOnly) return;
+    const newBlock: Block = {
+      id: `blk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'table',
+      content: '',
+      tableHeaders: ['Kolom 1', 'Kolom 2', 'Kolom 3'],
+      tableRows: [
+        ['', '', ''],
+        ['', '', ''],
+      ],
+    };
+    onChangeBlocks([...blocks, newBlock]);
+    onAnnounce('Tabel baru ditambahkan. Isi langsung sel atau tambah kolom/baris.');
+  };
+
+  const insertInlineTodo = () => {
+    if (readOnly) return;
+    const newBlock: Block = {
+      id: `blk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'todo',
+      content: 'Tugas baru',
+      checked: false,
+    };
+    onChangeBlocks([...blocks, newBlock]);
+    onAnnounce('Checklist baru ditambahkan.');
   };
 
   const renderSingleBlock = (block: Block) => {
@@ -166,6 +201,7 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
           >
             <input
               type="checkbox"
+              disabled={readOnly}
               checked={Boolean(block.checked)}
               onChange={(e) => toggleTodoAt(block.id, e.target.checked)}
             />
@@ -269,40 +305,195 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
           </figure>
         );
       case 'table': {
-        const headers = block.tableHeaders || ['Kolom 1', 'Kolom 2'];
-        const rows = block.tableRows || [];
-        return (
-          <div key={block.id} id={`block-${block.id}`} className="read-table-wrap">
-            <table className="read-table">
-              <thead>
-                <tr>
-                  {headers.map((h, hi) => (
-                    <th key={hi}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, ri) => (
-                  <tr key={ri}>
-                    {headers.map((_, ci) => (
-                      <td key={ci}>
-                        {renderInlineRich(String(r[ci] || ''), allSheets, onOpenOrCreateWikiLink)}
-                      </td>
+        const headers = block.tableHeaders || ['Kolom 1', 'Kolom 2', 'Kolom 3'];
+        const rows = block.tableRows || [Array(headers.length).fill('')];
+        if (readOnly) {
+          return (
+            <div key={block.id} id={`block-${block.id}`} className="read-table-wrap">
+              <table className="read-table">
+                <thead>
+                  <tr>
+                    {headers.map((h, hi) => (
+                      <th key={hi}>{h}</th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((r, ri) => (
+                    <tr key={ri}>
+                      {headers.map((_, ci) => (
+                        <td key={ci}>
+                          {renderInlineRich(String(r[ci] || ''), allSheets, onOpenOrCreateWikiLink)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
+
+        return (
+          <div key={block.id} id={`block-${block.id}`} className="block-table-editor is-wysiwyg">
+            <div className="block-table-scroll">
+              <table className="read-table wysiwyg-table">
+                <thead>
+                  <tr>
+                    {headers.map((header, hi) => (
+                      <th key={hi}>
+                        <div className="wysiwyg-th-inner">
+                          <input
+                            type="text"
+                            className="table-cell-input is-head"
+                            value={header}
+                            aria-label={`Judul kolom ${hi + 1}`}
+                            onChange={(e) => {
+                              const nextHeaders = [...headers];
+                              nextHeaders[hi] = e.target.value;
+                              updateBlockById(block.id, { tableHeaders: nextHeaders });
+                            }}
+                          />
+                          {headers.length > 1 && (
+                            <button
+                              type="button"
+                              className="wysiwyg-col-remove"
+                              aria-label={`Hapus kolom ${hi + 1}`}
+                              title="Hapus kolom"
+                              onClick={() => {
+                                const nextHeaders = headers.filter((_, idx) => idx !== hi);
+                                const nextRows = rows.map((r) => r.filter((_, idx) => idx !== hi));
+                                updateBlockById(block.id, {
+                                  tableHeaders: nextHeaders,
+                                  tableRows: nextRows,
+                                });
+                              }}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      </th>
+                    ))}
+                    <th className="wysiwyg-add-col-cell">
+                      <button
+                        type="button"
+                        className="wysiwyg-add-col-btn"
+                        aria-label="Tambah kolom tabel"
+                        title="Tambah kolom"
+                        onClick={() => {
+                          const nextHeaders = [...headers, `Kolom ${headers.length + 1}`];
+                          const nextRows = rows.map((r) => [...r, '']);
+                          updateBlockById(block.id, {
+                            tableHeaders: nextHeaders,
+                            tableRows: nextRows,
+                          });
+                        }}
+                      >
+                        +
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, ri) => (
+                    <tr key={ri}>
+                      {headers.map((_, ci) => (
+                        <td key={ci}>
+                          <input
+                            type="text"
+                            className="table-cell-input"
+                            value={row[ci] || ''}
+                            placeholder="..."
+                            aria-label={`Sel baris ${ri + 1} kolom ${ci + 1}`}
+                            onChange={(e) => {
+                              const nextRows = rows.map((r) => [...r]);
+                              if (!nextRows[ri]) nextRows[ri] = Array(headers.length).fill('');
+                              nextRows[ri][ci] = e.target.value;
+                              updateBlockById(block.id, { tableRows: nextRows });
+                            }}
+                          />
+                        </td>
+                      ))}
+                      <td className="wysiwyg-row-action-cell">
+                        {rows.length > 1 && (
+                          <button
+                            type="button"
+                            className="wysiwyg-row-remove"
+                            aria-label={`Hapus baris ${ri + 1}`}
+                            title="Hapus baris"
+                            onClick={() => {
+                              const nextRows = rows.filter((_, idx) => idx !== ri);
+                              updateBlockById(block.id, { tableRows: nextRows });
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="read-table-inline-bar">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const nextRows = [...rows, Array(headers.length).fill('')];
+                  updateBlockById(block.id, { tableRows: nextRows });
+                }}
+              >
+                + Baris
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const nextHeaders = [...headers, `Kolom ${headers.length + 1}`];
+                  const nextRows = rows.map((r) => [...r, '']);
+                  updateBlockById(block.id, { tableHeaders: nextHeaders, tableRows: nextRows });
+                }}
+              >
+                + Kolom
+              </button>
+            </div>
           </div>
         );
       }
-      default:
-        if (!block.content.trim()) return null;
+      default: {
+        const trimmed = block.content.trim();
+        if (!trimmed) return null;
+        const inlineCheckbox = block.content.match(/^(\s*[-*]?\s*)\[([ xX])\]\s*(.*)$/);
+        if (inlineCheckbox) {
+          const isChecked = inlineCheckbox[2].toLowerCase() === 'x';
+          const labelText = inlineCheckbox[3] || '(Tugas kosong)';
+          return (
+            <label
+              key={block.id}
+              id={`block-${block.id}`}
+              className={`read-todo ${isChecked ? 'is-done' : ''}`}
+            >
+              <input
+                type="checkbox"
+                disabled={readOnly}
+                checked={isChecked}
+                onChange={(e) => {
+                  const nextContent = `${inlineCheckbox[1]}[${e.target.checked ? 'x' : ' '}] ${inlineCheckbox[3]}`;
+                  updateBlockById(block.id, { content: nextContent });
+                }}
+              />
+              <span>{renderInlineRich(labelText, allSheets, onOpenOrCreateWikiLink)}</span>
+            </label>
+          );
+        }
         return (
           <p key={block.id} id={`block-${block.id}`} className="read-p">
             {renderInlineRich(block.content, allSheets, onOpenOrCreateWikiLink)}
           </p>
         );
+      }
     }
   };
 
@@ -370,11 +561,23 @@ export const SheetViewMode: React.FC<SheetViewModeProps> = ({
       <div className="read-bar">
         <span className="read-mode-pill">Mode Baca</span>
         <span className="account-sub">
-          Tampilan ringkas untuk membaca teks, daftar tugas, tabel, dan gambar.
+          Ketuk kotak ceklis untuk mencentang langsung atau isi tabel di sini.
         </span>
-        <button type="button" className="btn btn-sm btn-primary" onClick={onEnterEdit}>
-          Edit Lembar
-        </button>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {!readOnly && (
+            <>
+              <button type="button" className="btn btn-sm" onClick={insertInlineTable}>
+                + Tabel
+              </button>
+              <button type="button" className="btn btn-sm" onClick={insertInlineTodo}>
+                + Ceklis
+              </button>
+            </>
+          )}
+          <button type="button" className="btn btn-sm btn-primary" onClick={onEnterEdit}>
+            Edit Lembar
+          </button>
+        </div>
       </div>
 
       {isAllEmpty ? (

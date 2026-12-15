@@ -23,7 +23,8 @@ interface TopBarProps {
   onToggleInspector: () => void;
   onOpenSearch: () => void;
   onOpenTemplates: () => void;
-  onOpenReminders: () => void;
+  onOpenNotifications: () => void;
+  unreadNotifCount: number;
   pendingReminderCount: number;
   onOpenFocus: () => void;
   onOpenSync: () => void;
@@ -62,7 +63,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleInspector,
   onOpenSearch,
   onOpenTemplates,
-  onOpenReminders,
+  onOpenNotifications,
+  unreadNotifCount,
   pendingReminderCount,
   onOpenFocus,
   onOpenSync,
@@ -129,11 +131,13 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           className="btn btn-sm topbar-hide-mobile"
-          onClick={onOpenReminders}
+          onClick={onOpenNotifications}
           aria-label={t(language, 'remindersLabel')}
         >
           <BellIcon size={15} />
-          <span>{t(language, 'remindersLabel')}{pendingReminderCount > 0 ? ` (${pendingReminderCount})` : ''}</span>
+          <span>
+            Notifikasi{unreadNotifCount > 0 ? ` (${unreadNotifCount})` : pendingReminderCount > 0 ? ` (${pendingReminderCount})` : ''}
+          </span>
         </button>
 
         <button
@@ -163,14 +167,20 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           className="btn btn-ghost btn-icon topbar-mobile-bell"
-          onClick={onOpenReminders}
-          aria-label={t(language, 'remindersLabel')}
-          title={t(language, 'remindersLabel')}
+          onClick={onOpenNotifications}
+          aria-label="Pusat Notifikasi"
+          title="Pusat Notifikasi"
         >
           <BellIcon size={18} />
-          {pendingReminderCount > 0 && (
+          {(unreadNotifCount > 0 || pendingReminderCount > 0) && (
             <span className="topbar-bell-badge" aria-hidden="true">
-              {pendingReminderCount > 9 ? '9+' : pendingReminderCount}
+              {unreadNotifCount > 0
+                ? unreadNotifCount > 9
+                  ? '9+'
+                  : unreadNotifCount
+                : pendingReminderCount > 9
+                ? '9+'
+                : pendingReminderCount}
             </span>
           )}
         </button>
