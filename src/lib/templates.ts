@@ -9,7 +9,7 @@ import type {
   Sheet,
 } from '../types/workspace';
 import { makeId } from './markdown';
-import { getDefaultVisualForTemplate } from './visualPresets';
+import { getUniqueVisualForTemplate } from './visualPresets';
 
 export const TEMPLATE_CATEGORIES = [
   'Produktif & Harian',
@@ -55,10 +55,67 @@ export interface WorkspaceTemplate {
   tags: string[];
   icon?: string;
   coverUrl?: string;
+  fallbackCoverUrl?: string;
   pageBg?: PageBackgroundId;
   blocks?: TemplateBlockSeed[];
   columns?: TemplateColSeed[];
   sampleRow?: Record<string, string | boolean | number>;
+}
+
+function buildDefaultTableForCategory(category: TemplateCategory): TemplateBlockSeed {
+  if (category === 'Sekolah & Kuliah') {
+    return {
+      type: 'table',
+      content: '',
+      tableHeaders: ['Mata Kuliah / Materi', 'Target', 'Tenggat', 'Status'],
+      tableRows: [
+        ['Ringkasan Bab 1', 'Selesai dibaca', 'Minggu ini', 'Berjalan'],
+        ['Latihan Soal', '15 nomor', 'Besok', 'Rencana'],
+      ],
+    };
+  }
+  if (category === 'Keuangan & Anggaran' || category === 'UMKM & Bisnis') {
+    return {
+      type: 'table',
+      content: '',
+      tableHeaders: ['Pos / Item', 'Anggaran', 'Realisasi', 'Status'],
+      tableRows: [
+        ['Kebutuhan Utama', 'Rp 500.000', 'Rp 0', 'Direncanakan'],
+        ['Cadangan / Operasional', 'Rp 250.000', 'Rp 0', 'Menunggu'],
+      ],
+    };
+  }
+  if (category === 'Kesehatan & Lansia') {
+    return {
+      type: 'table',
+      content: '',
+      tableHeaders: ['Waktu', 'Aktivitas / Asupan', 'Takaran / Durasi', 'Selesai'],
+      tableRows: [
+        ['Pagi', 'Air putih & peregangan', '15 menit', 'Belum'],
+        ['Sore', 'Jalan santai / olahraga ringan', '30 menit', 'Belum'],
+      ],
+    };
+  }
+  if (category === 'Perjalanan & Acara') {
+    return {
+      type: 'table',
+      content: '',
+      tableHeaders: ['Hari / Sesi', 'Lokasi / Agenda', 'Jam', 'Catatan'],
+      tableRows: [
+        ['Hari 1', 'Kedatangan & check-in', '09:00', 'Siapkan tiket'],
+        ['Hari 2', 'Kunjungan utama', '10:00', 'Konfirmasi ulang'],
+      ],
+    };
+  }
+  return {
+    type: 'table',
+    content: '',
+    tableHeaders: ['Langkah / Agenda', 'Prioritas', 'Jadwal', 'Status'],
+    tableRows: [
+      ['Tugas utama', 'Tinggi', 'Hari ini', 'Berjalan'],
+      ['Tindak lanjut', 'Sedang', 'Besok', 'Rencana'],
+    ],
+  };
 }
 
 function doc(
@@ -84,6 +141,10 @@ function doc(
         blocks.push({ type: 'paragraph', content: item });
       }
     }
+  }
+  const hasTable = extras.some((b) => b.type === 'table');
+  if (!hasTable) {
+    blocks.push(buildDefaultTableForCategory(category));
   }
   blocks.push(...extras);
   return { id, title, category, kind: 'doc', summary, tags, blocks };
@@ -801,12 +862,13 @@ export const TEMPLATES: WorkspaceTemplate[] = ([
   doc('tpl_t10', 'Perjalanan & Acara', 'Jurnal Kenangan Perjalanan', 'Catat momen berkesan, tempat makan enak, dan rute favorit.', ['jurnal', 'travel'], [
     ['Tempat & Momen Berkesan', ['- Lokasi favorit:', '- Tempat makan yang ingin dikunjungi lagi:']],
   ]),
-] as WorkspaceTemplate[]).map((tpl) => {
-  const vis = getDefaultVisualForTemplate(tpl.category, tpl.title, tpl.tags);
+] as WorkspaceTemplate[]).map((tpl, idx) => {
+  const vis = getUniqueVisualForTemplate(tpl.id, idx, tpl.category, tpl.title, tpl.tags);
   return {
     ...tpl,
-    icon: tpl.icon || vis.icon,
-    coverUrl: tpl.coverUrl || vis.coverUrl,
+    icon: vis.icon,
+    coverUrl: vis.coverUrl,
+    fallbackCoverUrl: vis.fallbackCoverUrl,
     pageBg: tpl.pageBg || vis.pageBg,
   };
 });

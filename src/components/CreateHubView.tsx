@@ -596,7 +596,13 @@ export const CreateHubView: React.FC<CreateHubViewProps> = ({
         <div className="create-tpl-grid">
           {recommendedTemplates.map((tpl) => (
             <div key={tpl.id} className="create-tpl-card">
-              <div className="create-tpl-cover" style={resolveCoverStyle(tpl.coverUrl)}>
+              <div
+                className="create-tpl-cover"
+                style={resolveCoverStyle(tpl.coverUrl, tpl.fallbackCoverUrl)}
+              >
+                <span className="create-tpl-type-badge">
+                  {tpl.kind === 'database' ? 'Basis Data' : 'Tabel + Ceklis'}
+                </span>
                 <span className="home-note-icon-badge">{tpl.icon || '📄'}</span>
               </div>
               <div className="create-tpl-body">

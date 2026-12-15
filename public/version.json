@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "version": "2.0.4",
-  "buildNumber": 114,
+  "version": "2.0.5",
+  "buildNumber": 115,
   "nativeApkBuild": 114,
   "releaseDate": "2026-12-15",
-  "changelog": "Jilid 2.0.4: Pusat Notifikasi khusus tombol Lonceng, perbaikan reconnect Bot WhatsApp & Alarm Android presisi, tabel & checklist langsung edit di Mode Baca, verifikasi OTP & peringatan perangkat baru via Resend, popup keluar full animasi, dan gulir halus 60fps.",
+  "changelog": "Jilid 2.0.5: 115+ template kini tampil dengan foto sampul berbeda, 115+ ikon unik, tabel langsung & ceklis Mode Baca otomatis di semua template, Pusat Notifikasi, verifikasi OTP Resend, serta animasi & scroll 60fps.",
   "apkUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Android.apk",
   "desktopUrl": "https://github.com/Andrenzz/jilid-workspace/releases/latest/download/Jilid-Setup-Windows.exe",
   "otaWebSupported": true

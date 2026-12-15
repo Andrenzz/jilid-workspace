@@ -67,7 +67,8 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
           <div>
             <h2 id="tpl-gallery-title">Galeri Template ({TEMPLATES.length} Template)</h2>
             <p className="modal-sub">
-              Pilih template visual siap pakai dengan foto sampul, ikon, tabel, dan kartu interaktif.
+              {TEMPLATES.length} template visual dengan foto sampul dan ikon unik di setiap
+              template, lengkap dengan tabel dan ceklis siap isi.
             </p>
           </div>
           <button
@@ -166,7 +167,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
                   >
                     <span
                       className="tpl-item-thumb"
-                      style={resolveCoverStyle(tpl.coverUrl)}
+                      style={resolveCoverStyle(tpl.coverUrl, tpl.fallbackCoverUrl)}
                       aria-hidden="true"
                     >
                       <span className="tpl-item-icon">{tpl.icon || '📄'}</span>
@@ -201,7 +202,7 @@ export const TemplateGalleryModal: React.FC<TemplateGalleryModalProps> = ({
                 {activePreview.coverUrl && (
                   <div
                     className="tpl-preview-cover"
-                    style={resolveCoverStyle(activePreview.coverUrl)}
+                    style={resolveCoverStyle(activePreview.coverUrl, activePreview.fallbackCoverUrl)}
                   >
                     <span className="tpl-preview-icon-badge">{activePreview.icon || '📄'}</span>
                   </div>
